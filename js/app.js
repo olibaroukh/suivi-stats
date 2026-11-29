@@ -93,7 +93,7 @@
       b.hidden = !ok || v === 'recrutement'; // Recrutement : affiché seulement si un lien est enregistré
     });
     brancherLiens(admin, p);
-    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
+    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; $('#carte-remplacements').hidden = !admin; if (admin) brancherRemplacements(); document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
     await dossierPret();
     $('#etat-dossier').textContent = '☁️ ' + (p.nom || p.email);
     if (admin) brancherAcces();
@@ -1352,6 +1352,31 @@
       $('#cle-resume').textContent = x.lignes.length ? `· ${tot} appel(s) sur 14 jours, ${new Set(x.lignes.map(l => l.appli)).size} appli(s)` : '· aucun appel (depuis le début de l’observation)';
       z.innerHTML = x.lignes.length ? `<table class="statuts"><thead><tr><th>Appli</th><th>Route</th><th>Appels</th><th>Dernier</th></tr></thead><tbody>${x.lignes.map(l => `<tr><td>${esc(l.appli)}</td><td>${esc(l.chemin)}</td><td>${l.nb}</td><td>${esc(l.dernier)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun appel avec la seule clé partagée.</p>';
     } catch (e) { $('#cle-resume').textContent = '· ' + e.message; }
+  }
+  // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay, appliqués par toutes les applis terrain)
+  function brancherRemplacements() {
+    const info = t => { $('#remp-info').textContent = t; };
+    const frd = d => d ? d.split('-').reverse().join('/') : '';
+    async function charger() {
+      try { const r = await Store.api('/relais/remplacements'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
+        const opts = '<option value="">—</option>' + d.ars.map(a => `<option>${esc(a)}</option>`).join('');
+        if (!$('#remp-remplacant').options.length) { $('#remp-remplacant').innerHTML = opts; $('#remp-remplace').innerHTML = opts; }
+        const etat = x => x.au < d.aujourdhui ? 'terminé' : x.du > d.aujourdhui ? 'à venir' : '<b>en cours</b>';
+        $('#remp-liste').innerHTML = d.remplacements.length ? `<table><thead><tr><th>Remplaçant</th><th>Remplace</th><th>Du</th><th>Au</th><th>État</th><th>Motif</th><th></th></tr></thead><tbody>${
+          d.remplacements.map(x => `<tr><td>${esc(x.remplacant)}</td><td>${esc(x.remplace)}</td><td>${frd(x.du)}</td><td>${frd(x.au)}</td><td>${etat(x)}</td><td>${esc(x.motif || '')}</td><td><button class="lien" data-suppr="${x.id}">Supprimer</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun remplacement.</p>';
+        $('#remp-liste').querySelectorAll('[data-suppr]').forEach(b => b.onclick = async () => {
+          if (!confirm('Supprimer ce remplacement ? L’accès s’arrête tout de suite.')) return;
+          const r2 = await Store.api('/relais/remplacements', { method: 'DELETE', body: JSON.stringify({ id: +b.dataset.suppr }) }); const y = await r2.json(); if (!r2.ok || !y.ok) return alert(y.erreur || r2.status); charger(); });
+      } catch (e) { info('Remplacements : ' + e.message); }
+    }
+    $('#remp-ajouter').onclick = async () => {
+      const o = { remplacant: $('#remp-remplacant').value, remplace: $('#remp-remplace').value, du: $('#remp-du').value, au: $('#remp-au').value, motif: $('#remp-motif').value };
+      if (!o.remplacant || !o.remplace || !o.du || !o.au) return info('Choisis les deux animateurs et les dates.');
+      const r = await Store.api('/relais/remplacements', { method: 'POST', body: JSON.stringify(o) }); const y = await r.json();
+      if (!r.ok || !y.ok) return info(y.erreur || r.status);
+      info('Remplacement ajouté (pris en compte par les applis dans la minute).'); $('#remp-motif').value = ''; charger();
+    };
+    charger();
   }
   async function brancherPins() {
     afficherCleUsage();

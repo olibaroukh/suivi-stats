@@ -363,6 +363,19 @@
         </div>
         <details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Dernières connexions</summary><div id="acces-journal" class="tableau-acces"></div></details>
       </div>
+      <div class="carte" id="carte-remplacements" hidden>
+        <h2>Remplacements d’animateurs</h2>
+        <p class="muted">Pendant les dates choisies (incluses), l’animateur remplaçant voit aussi les magasins de l’animateur remplacé dans toutes les applis terrain (bilan-passage, Suivi magasin, Kaizen, Évaluation équipe…). En dehors de ces dates, chaque animateur ne voit que ses magasins.</p>
+        <div id="remp-liste" class="tableau-acces"></div>
+        <div class="grille2" style="margin-top:10px">
+          <div><label>Remplaçant</label><select id="remp-remplacant" style="width:100%"></select></div>
+          <div><label>Remplace</label><select id="remp-remplace" style="width:100%"></select></div>
+          <div><label>Du</label><input id="remp-du" type="date" style="width:100%"></div>
+          <div><label>Au (inclus)</label><input id="remp-au" type="date" style="width:100%"></div>
+        </div>
+        <div><label>Motif (facultatif)</label><input id="remp-motif" style="width:100%" placeholder="ex. congés"></div>
+        <div class="ligne-outils" style="margin-top:10px"><button class="primaire" id="remp-ajouter">Ajouter le remplacement</button><span class="muted" id="remp-info"></span></div>
+      </div>
       <div class="carte" id="carte-diffusion" hidden>
         <h2>Diffusion mensuelle par mail</h2>
         <p class="aide">Chaque destinataire reçoit, depuis ta boîte Zimbra, un PDF A3 avec ses écrans du mois : <b>rien ne part sans ton clic sur « Envoyer maintenant »</b> (envoi automatique désactivé pour le moment). Les PDF sont préparés automatiquement quand tu enregistres la photo du mois ; tu peux aussi les régénérer ici.</p>

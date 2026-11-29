@@ -719,6 +719,19 @@ async function routes(request, env) {
     try { return json(await env.RELAIS.iddigitalTest(), 200, h); } catch (e) { return erreur('zimbra-relay : ' + e.message, 502, h); }
   }
 
+  // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay) – administrateurs
+  if (chemin === '/relais/remplacements') {
+    if (!admin) return erreur('Réservé aux administrateurs', 403, h);
+    if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
+    try {
+      if (request.method === 'GET') return json({ ok: true, ...(await env.RELAIS.remplacementsListe()) }, 200, h);
+      const b = await request.json().catch(() => ({}));
+      if (request.method === 'POST') return json(await env.RELAIS.remplacementAjouter(b), 200, h);
+      if (request.method === 'DELETE') return json(await env.RELAIS.remplacementSupprimer(b.id), 200, h);
+      return erreur('Méthode non prise en charge', 405, h);
+    } catch (e) { return erreur(e.message, 400, h); }
+  }
+
   // Codes PIN des applis magasin (gérés par zimbra-relay) : liste et génération + envoi par mail (administrateurs)
   if (chemin === '/relais/pins') {
     if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
