@@ -859,7 +859,10 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     return {
       mois: m || null,
       // Camions OC Mobile exclus pour l'instant (pas suivis dans les applis terrain ; une version OC Mobile est à prévoir)
-      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && ((r.pays === 'FRANCE' && r.type === 'Succursale') || (r.animateur && String(r.animateur).trim())))
+      // 27/11/2026 : France uniquement (l'international a ses propres applis) : toutes les succursales + les franchises
+      // ajoutées une à une (colonne « Applis terrain » = Oui) ; une franchise qui a déjà un animateur terrain reste incluse.
+      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && r.pays === 'FRANCE'
+        && (r.type === 'Succursale' || oui(r.appliTerrain) || (r.animateur && String(r.animateur).trim())))
         .map(r => {
           const c = String(r.code), d = photo && photo.magasins[c], N = (d && d.N) || {}, eq = (photo && photo.equipes && photo.equipes[c]) || null;
           const part = p => p.part != null ? p.part : 1;
