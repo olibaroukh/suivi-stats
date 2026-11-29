@@ -843,11 +843,13 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     await schema(this.env);
     const e = String(email || '').trim().toLowerCase(); if (!e) return null;
     const actifs = ((await lireJSON(this.env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
+    // 29/11/2026 : seuls les magasins présents dans les applis terrain comptent (France : succursales + franchises « Applis terrain »)
+    const terrain = new Set((await this.referentielTerrain()).magasins.map(m => String(m.code)));
     const u = await this.env.DB.prepare('SELECT nom, role, perimetre, actif FROM utilisateurs WHERE lower(email) = ?').bind(e).first();
     let nom = null; const codes = new Set();
     if (u && u.actif !== 0) { nom = u.nom || null; codesAutorises(u.role === 'admin' ? { tous: true } : JSON.parse(u.perimetre || '{}'), actifs).forEach(c => codes.add(c)); }
     actifs.forEach(r => { if (String(r.directeurPaysEmail || '').trim().toLowerCase() === e) { codes.add(String(r.code)); nom = nom || r.directeurPays || null; } });
-    const liste = [...codes].filter(c => !/A$/.test(c));
+    const liste = [...codes].filter(c => !/A$/.test(c) && terrain.has(c));
     return liste.length ? { nom: nom || e, codes: liste } : null;
   }
   async referentielTerrain() {
