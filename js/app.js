@@ -93,7 +93,7 @@
       b.hidden = !ok || v === 'recrutement'; // Recrutement : affiché seulement si un lien est enregistré
     });
     brancherLiens(admin, p);
-    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; $('#carte-remplacements').hidden = !admin; if (admin) brancherRemplacements(); document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
+    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; $('#carte-remplacements').hidden = !admin; if (admin) brancherRemplacements(); $('#carte-comhebdo').hidden = !admin; if (admin) brancherComHebdo(); document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
     await dossierPret();
     $('#etat-dossier').textContent = '☁️ ' + (p.nom || p.email);
     if (admin) brancherAcces();
@@ -1354,6 +1354,21 @@
     } catch (e) { $('#cle-resume').textContent = '· ' + e.message; }
   }
   // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay, appliqués par toutes les applis terrain)
+  // 29/11/2026 : renvoi de la com hebdo d'un animateur (zimbra-relay)
+  async function brancherComHebdo() {
+    const info = t => { $('#comh-info').textContent = t; };
+    try { const r = await Store.api('/relais/com-hebdo'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
+      $('#comh-ar').innerHTML = '<option value="">Animateur…</option>' + d.ars.map(a => `<option>${esc(a)}</option>`).join(''); } catch (e) { info('Liste : ' + e.message); }
+    $('#comh-envoyer').onclick = async () => {
+      const ar = $('#comh-ar').value; if (!ar) return info('Choisis un animateur.');
+      if (!confirm(`Renvoyer la com hebdo de ${ar} pour la semaine en cours ?`)) return;
+      $('#comh-envoyer').disabled = true; info('Génération et envoi en cours (jusqu’à une minute)…');
+      try { const r = await Store.api('/relais/com-hebdo', { method: 'POST', body: JSON.stringify({ ar }) }); const d = await r.json();
+        if (!r.ok) throw new Error(d.erreur || r.status);
+        info(d.ok ? `Com hebdo de ${ar} envoyée.` : 'Échec : ' + (d.failures || []).map(f => f.reason).join(' ; '));
+      } catch (e) { info('Erreur : ' + e.message); } finally { $('#comh-envoyer').disabled = false; }
+    };
+  }
   function brancherRemplacements() {
     const info = t => { $('#remp-info').textContent = t; };
     const frd = d => d ? d.split('-').reverse().join('/') : '';

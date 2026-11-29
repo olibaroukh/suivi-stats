@@ -720,6 +720,16 @@ async function routes(request, env) {
   }
 
   // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay) – administrateurs
+  // 29/11/2026 : renvoi de la com hebdo d'un animateur (zimbra-relay) – administrateurs
+  if (chemin === '/relais/com-hebdo') {
+    if (!admin) return erreur('Réservé aux administrateurs', 403, h);
+    if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
+    try {
+      if (request.method === 'GET') return json({ ok: true, ars: await env.RELAIS.comHebdoArs() }, 200, h);
+      const b = await request.json().catch(() => ({}));
+      return json(await env.RELAIS.comHebdoRelancer(b.ar), 200, h);
+    } catch (e) { return erreur(e.message, 400, h); }
+  }
   if (chemin === '/relais/remplacements') {
     if (!admin) return erreur('Réservé aux administrateurs', 403, h);
     if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
