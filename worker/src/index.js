@@ -719,6 +719,19 @@ async function routes(request, env) {
     try { return json(await env.RELAIS.iddigitalTest(), 200, h); } catch (e) { return erreur('zimbra-relay : ' + e.message, 502, h); }
   }
 
+  // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay) – administrateurs
+  if (chemin === '/relais/remplacements') {
+    if (!admin) return erreur('Réservé aux administrateurs', 403, h);
+    if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
+    try {
+      if (request.method === 'GET') return json({ ok: true, ...(await env.RELAIS.remplacementsListe()) }, 200, h);
+      const b = await request.json().catch(() => ({}));
+      if (request.method === 'POST') return json(await env.RELAIS.remplacementAjouter(b), 200, h);
+      if (request.method === 'DELETE') return json(await env.RELAIS.remplacementSupprimer(b.id), 200, h);
+      return erreur('Méthode non prise en charge', 405, h);
+    } catch (e) { return erreur(e.message, 400, h); }
+  }
+
   // Codes PIN des applis magasin (gérés par zimbra-relay) : liste et génération + envoi par mail (administrateurs)
   if (chemin === '/relais/pins') {
     if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
@@ -823,6 +836,20 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
   // Référentiel « terrain » pour les applis de zimbra-relay (remplace magasins.csv) :
   // succursales France actives + magasins ayant un animateur terrain ; effectifs, effectif théorique
   // et objectif annuel calculés à partir de la dernière photo enregistrée.
+  // 27/11/2026 : périmètre terrain d'une personne qui n'est pas AR (directeur pays, direction internationale, direction
+  // franchise, franchisé…) : compte de Réglages › Accès des équipes (même périmètre que dans Suivi Stats) et/ou
+  // colonne « E-mail directeur pays » du référentiel. Renvoie { nom, codes } ou null.
+  async perimetreTerrain(email) {
+    await schema(this.env);
+    const e = String(email || '').trim().toLowerCase(); if (!e) return null;
+    const actifs = ((await lireJSON(this.env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
+    const u = await this.env.DB.prepare('SELECT nom, role, perimetre, actif FROM utilisateurs WHERE lower(email) = ?').bind(e).first();
+    let nom = null; const codes = new Set();
+    if (u && u.actif !== 0) { nom = u.nom || null; codesAutorises(u.role === 'admin' ? { tous: true } : JSON.parse(u.perimetre || '{}'), actifs).forEach(c => codes.add(c)); }
+    actifs.forEach(r => { if (String(r.directeurPaysEmail || '').trim().toLowerCase() === e) { codes.add(String(r.code)); nom = nom || r.directeurPays || null; } });
+    const liste = [...codes].filter(c => !/A$/.test(c));
+    return liste.length ? { nom: nom || e, codes: liste } : null;
+  }
   async referentielTerrain() {
     await schema(this.env);
     const ref = (await lireJSON(this.env, 'config/referentiel.json')) || [];
@@ -832,7 +859,10 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     return {
       mois: m || null,
       // Camions OC Mobile exclus pour l'instant (pas suivis dans les applis terrain ; une version OC Mobile est à prévoir)
-      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && ((r.pays === 'FRANCE' && r.type === 'Succursale') || (r.animateur && String(r.animateur).trim())))
+      // 27/11/2026 : France uniquement (l'international a ses propres applis) : toutes les succursales + les franchises
+      // ajoutées une à une (colonne « Applis terrain » = Oui) ; une franchise qui a déjà un animateur terrain reste incluse.
+      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && r.pays === 'FRANCE'
+        && (r.type === 'Succursale' || oui(r.appliTerrain) || (r.animateur && String(r.animateur).trim())))
         .map(r => {
           const c = String(r.code), d = photo && photo.magasins[c], N = (d && d.N) || {}, eq = (photo && photo.equipes && photo.equipes[c]) || null;
           const part = p => p.part != null ? p.part : 1;
