@@ -295,7 +295,11 @@
       const etpDepots = Store.cloud() ? (await Promise.all(Array.from({ length: mois }, (_, i) => Store.lireJSON(`donnees/rh-etp/${annee}-${pad(i + 1)}.json`).catch(() => null)))).filter(Boolean) : [];
       // Codes connus hors référentiel (magasins fermés) : config/codes-ignores.json, sinon liste validée par Olivier le 07/11/2026
       const codesIgnores = (await Store.lireJSON('config/codes-ignores.json').catch(() => null)) || ['202011', '202012', '202013', '104002', '6028', '6701', '112003', '169001', '212001', '278301', '900001'];
-      const res = await Pipeline.construire({ codesIgnores, rhDepot, etpDepots, fichiers: S.fichiers, pastes: { lyleoo: $('#paste-lyleoo').value, site: $('#paste-site').value },
+      // Turn-over : photo du mois d'avant (décembre de l'année précédente pour janvier) + reprise saisie dans Réglages
+      const kAvant = mois > 1 ? `${annee}-${pad(mois - 1)}` : `${annee - 1}-12`;
+      const photoAvant = completer || mois === 1 ? await Store.lireJSON(`donnees/${kAvant}/photo.json`).catch(() => null) : precedent;
+      const turnoverReprise = await Store.lireJSON('config/turnover-reprise.json').catch(() => null);
+      const res = await Pipeline.construire({ codesIgnores, rhDepot, etpDepots, photoAvant, turnoverReprise, fichiers: S.fichiers, pastes: { lyleoo: $('#paste-lyleoo').value, site: $('#paste-site').value },
         annee, mois, ref: S.ref, spec: S.spec, etatAnnee, photoPrecedente: precedent, workerRatings: wr, listesConfidence: listes });
       if (alerteW) res.rapport.alertes.unshift(alerteW);
       if (completer) { completerPhoto(existante, res); S.resultat = res; afficherRapport(res.rapport); $('#btn-enregistrer').disabled = false;
@@ -359,7 +363,8 @@
       for (const c in photo.magasins) { const n = np.magasins[c] && np.magasins[c].N; if (!n) continue; cols.forEach(k => { if (k in n) photo.magasins[c].N[k] = n[k]; }); }
       photo.sources[src] = srcs[src]; maj.push(Pipeline.LIBELLE_SOURCE[src] || src);
     }
-    if (srcs.rh && srcs.rh.statut === 'recu') { photo.rh = np.rh; photo.equipes = np.equipes; photo.sources.rh = srcs.rh; maj.push('Export RH'); }
+    if (srcs.rh && srcs.rh.statut === 'recu') { photo.rh = np.rh; photo.equipes = np.equipes; photo.sources.rh = srcs.rh; maj.push('Export RH');
+      if (np.turnover) { photo.turnover = np.turnover; maj.push('Turn-over'); } }
     if (srcs.stat_indiv && srcs.stat_indiv.statut === 'recu') { photo.statsVendeurs = np.statsVendeurs; photo.equipes = np.equipes; photo.sources.stat_indiv = srcs.stat_indiv; maj.push('Stats par vendeur'); }
     if (srcs.ocm_act && srcs.ocm_act.statut === 'recu') { photo.ocmActivite = np.ocmActivite; photo.sources.ocm_act = srcs.ocm_act; maj.push(Pipeline.LIBELLE_SOURCE.ocm_act); }
     for (const s of ['lyleoo', 'ocm', 'site']) if (srcs[s] && srcs[s].statut === 'recu' && !maj.includes(Pipeline.LIBELLE_SOURCE[s])) { photo.sources[s] = srcs[s]; maj.push(Pipeline.LIBELLE_SOURCE[s]); }
@@ -950,6 +955,20 @@
       } catch (e) { $('#s-info').textContent = 'Erreur : ' + e.message; }
     };
     $('#s-maj-mois').addEventListener('mousedown', remplirMoisSante);
+    // Turn-over : reprise de l'année (config/turnover-reprise.json) + mise à jour de la photo du mois choisi
+    const remplirMoisTo = () => { const sel = $('#to-mois'), v = sel.value, ks = S.moisDispo || []; sel.innerHTML = ks.map(k => `<option value="${k}">${MOIS[+k.slice(5) - 1]} ${k.slice(0, 4)}</option>`).join(''); if (v && ks.includes(v)) sel.value = v; };
+    $('#to-mois').addEventListener('mousedown', remplirMoisTo); remplirMoisTo();
+    (async () => { const r = await Store.lireJSON('config/turnover-reprise.json').catch(() => null); if (!r) return; const an = Object.keys(r).sort().pop(), x = r[an];
+      $('#to-dep').value = x.departs; $('#to-eff').value = x.effectifDebut; $('#to-emb').value = x.embauches; $('#to-info').textContent = `Reprise ${an} enregistrée à fin ${MOIS[x.auMois - 1]}.`; })();
+    $('#btn-to').onclick = async () => {
+      remplirMoisTo(); const k = $('#to-mois').value; if (!k) { $('#to-info').textContent = 'Aucun mois enregistré.'; return; }
+      const a = +k.slice(0, 4), m = +k.slice(5, 7), x = { auMois: m, departs: +$('#to-dep').value, effectifDebut: +$('#to-eff').value, embauches: +$('#to-emb').value, saisiLe: new Date().toISOString() };
+      if (!(x.effectifDebut > 0) || !(x.departs >= 0) || !(x.embauches >= 0)) { $('#to-info').textContent = 'Saisis les trois nombres.'; return; }
+      const conf = (await Store.lireJSON('config/turnover-reprise.json').catch(() => null)) || {}; conf[a] = x; await Store.ecrireJSON('config/turnover-reprise.json', conf);
+      const ph = await Store.lireJSON(`donnees/${k}/photo.json`);
+      if (ph) { ph.turnover = Turnover.calculer({ annee: a, mois: m, reprise: conf }); await Store.ecrireJSON(`donnees/${k}/photo.json`, ph); CK.cle = null; if (typeof A !== 'undefined' && A.photos) A.photos = {}; if (S.photo && S.photo.annee === a && S.photo.mois === m) S.photo = ph; }
+      $('#to-info').textContent = `Reprise ${a} enregistrée à fin ${MOIS[m - 1]} : ${x.departs} ÷ (${x.effectifDebut} + ${x.embauches}) = ${(Turnover.taux(x) * 100).toFixed(1).replace('.', ',')} %. Les mois suivants se calculent tout seuls avec l’export RH.`;
+    };
     $('#btn-s-maj').onclick = async () => {
       const choix = $('#s-maj-mois').value || `${$('#imp-annee').value}-${pad(+$('#imp-mois').value)}`;
       const a = +choix.slice(0, 4), m = +choix.slice(5, 7), k = choix;
