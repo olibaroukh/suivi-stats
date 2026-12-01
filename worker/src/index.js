@@ -315,7 +315,7 @@ async function rappelMensuel(env, par = 'auto') {
   const z = await authZimbra(env.ZIMBRA_RELEVE_USER, env.ZIMBRA_RELEVE_PASSWORD); if (!z) return { ok: false, erreur: 'connexion Zimbra refusée' };
   const mois = moisDecale(new Date(), -1), [a, m] = mois.split('-').map(Number), lib = `${MOIS_LIB[m - 1]} ${a}`;
   const pcs = await piecesReleveesDuMois(env, mois);
-  const nbCos = new Set(pcs.filter(p => p.type === 'cosium').map(p => p.nom)).size;
+  const ec = envoisCosium(pcs, mois), nbCos = ec.nb;
   const vu = t => pcs.some(p => p.type === t);
   const autres = [...new Set(pcs.filter(p => p.type === 'autre').map(p => p.nom))];
   const dejaEnregistre = await env.DB.prepare('SELECT enregistre_le FROM mois WHERE cle = ?').bind(mois).first();
@@ -325,7 +325,7 @@ async function rappelMensuel(env, par = 'auto') {
     `C'est le moment de boucler ${lib} dans Suivi statistique.`, ``,
     `👉 Ouvrir Suivi Stats : https://olibaroukh.github.io/suivi-stats`, ``,
     `Ce qui est déjà arrivé par mail (relève automatique) :`,
-    `  - Cosium : ${nbCos} / 28 envois${nbCos >= 28 ? ' ✓' : ' (les 3/4 et 4/4 arrivent dans la matinée : cliquez sur « Relever maintenant »)'}`,
+    `  - Cosium : ${nbCos} / 28 envois${nbCos >= 28 ? ' ✓' : ` (manque : ${ec.manque.length > 8 ? ec.manque.length + ' envois' : ec.manque.join(', ')} ; relève toutes les heures aujourd'hui)`}`,
     `  - Confidence : ${vu('confidence') ? 'reçu ✓' : 'pas encore (arrive en début de mois)'}`,
     `  - Restes dus : ${vu('restes') ? 'reçu ✓' : 'pas encore (vers le 7)'}`,
     autres.length ? `  - Autres fichiers : ${autres.join(', ')}` : `  - Autres fichiers (marges, renta salariale, rentabilités, avis Google) : arrivent au fil du mois`,
@@ -381,6 +381,20 @@ async function releverSheetRecup(env) {
   return `Google Sheet taux de récup : ${brut.length} ligne(s) lue(s)`;
 }
 
+// 01/12/2026 : envois Cosium du mois traité, comptés par serveur et par mail (n/4), sur les 7 serveurs utilisés seulement
+// (le serveur 26 et les autres sont ignorés) et seulement à partir du 20 du mois traité (les envois du 1er de ce mois-là
+// concernent le mois d'avant). Avant : noms de fichiers distincts sur toute la fenêtre → faux « 28 / 28 ».
+const SERVEURS_COSIUM = { '01': 'EURO', '12': 'CANADA', '35': 'IRLANDE', '41': 'SUISSE', '44': 'UK', '59': 'MARTINIQUE', '97': 'ISRAEL' };
+function envoisCosium(pcs, mois) {
+  const [a, m] = mois.split('-').map(Number), debut = Date.UTC(a, m - 1, 20), fin = Date.UTC(a, m, 26), vus = new Set();
+  for (const p of pcs) {
+    if (p.type !== 'cosium' || p.date < debut || p.date > fin) continue;
+    const x = String(p.sujet || '').match(/(\d{2})\s*OPTI\s*\d+\s*(\d)\s*\/\s*4/i) || String(p.nom || '').match(/(\d{2})\s*OPTI\s*\d+[\s_-]*(\d)\s*[\/_-]?\s*4/i);
+    if (x && SERVEURS_COSIUM[x[1]] && +x[2] >= 1 && +x[2] <= 4) vus.add(`${x[1]}|${x[2]}`);
+  }
+  const manque = []; for (const [c, n] of Object.entries(SERVEURS_COSIUM)) for (let i = 1; i <= 4; i++) if (!vus.has(`${c}|${i}`)) manque.push(`${c} ${n} ${i}/4`);
+  return { nb: vus.size, manque };
+}
 // ---------- Relève automatique (chaque nuit + bouton) ----------
 // Identifiants de la boîte dans les secrets Cloudflare ZIMBRA_RELEVE_USER / ZIMBRA_RELEVE_PASSWORD (jamais dans le code).
 // Mois traités : le mois précédent et le mois en cours (envois Cosium du dernier jour du mois). Chaque pièce n'est copiée qu'une fois.
@@ -821,7 +835,7 @@ export default {
     // 27/11/2026 : le 1er, relève toutes les heures tant que les 28 envois Cosium du mois écoulé ne sont pas tous arrivés
     else if (event.cron === '30 * 1 * *') {
       ctx.waitUntil((async () => { await schema(env); const pcs = await piecesReleveesDuMois(env, moisDecale(new Date(), -1));
-        const nb = new Set(pcs.filter(p => p.type === 'cosium').map(p => p.nom)).size;
+        const nb = envoisCosium(pcs, moisDecale(new Date(), -1)).nb;
         if (nb < 28) await releverBoite(env, 'nuit'); else console.log('relève horaire du 1er : Cosium déjà complet'); })().catch(e => console.error('relève du 1er', e)));
     }
     else if (event.cron === '0 13 1-10 * *' || event.cron === '0 14 1-10 * *') {

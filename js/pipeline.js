@@ -153,6 +153,7 @@
       l1.forEach(l => { const o = {}; COLS_N1.forEach(c => o[c] = l[c]); o.ET = l.AF ? l.U * 100 / l.AF : null; o.EH = l.U != null && l.V != null ? l.U * l.V : null;
         if (mag[l.code]) mag[l.code].N1 = o; });
       sources.cosium_n1 = { statut: 'recu', detail: `${srvN1.length} serveur(s)` };
+      ['EURO','CANADA','IRLANDE','SUISSE','UK','MARTINIQUE','ISRAEL'].filter(x => !srvN1.includes(x)).forEach(x => alertes.push(`Cosium N-1 : serveur ${x} absent`));
     } else sources.cosium_n1 = { statut: 'absent' };
 
     const poser = (src, out, detail) => {
