@@ -53,7 +53,7 @@
     avisMoy: { lib: 'Avis Google par magasin (moyenne)', fmt: 'nb' },
     confTaux: { lib: 'Confidence : clients contactés / clients des listes', fmt: 'pct1' },
     mrQualite: { lib: 'Clients mystères (Mr Qualité, moyenne /100)', fmt: 'note1' },
-    turnover: { lib: 'Turn-over (départs depuis janvier / effectif moyen)', fmt: 'pct1' },
+    turnover: { lib: 'Turn-over (départs depuis janvier ÷ (effectif au 1er janvier + embauches))', fmt: 'pct1' },
   };
 
   function calculer(a, photo, ref, taux, ctx = {}) {
@@ -101,16 +101,11 @@
       case 'confTaux': v = agg.N.DP ? (agg.N.DO || 0) / agg.N.DP : null; break;
       case 'mrQualite': { const l = actifs.map(r => ((photo.magasins[String(r.code)] || {}).N || {}).CK).filter(x => x != null); v = l.length ? l.reduce((a, x) => a + x, 0) / l.length : null; extra = `sur ${nb(l.length)} mag.`; break; }
       case 'turnover': {
-        // Départs = personnes présentes dans un export RH antérieur de l'année et absentes du dernier ; effectif moyen des mois avec export RH
-        const codes = new Set(rs.map(r => String(r.code)));
-        const ens = ph => { if (!ph || !ph.equipes) return null; const e = new Set(); for (const c in ph.equipes) if (codes.has(String(c))) ph.equipes[c].forEach(p => p.matricule && e.add(String(p.matricule))); return e.size ? e : null; };
-        const mois = (ctx.photosAnnee || []).filter(ph => ph && ph.annee === photo.annee && ph.mois <= photo.mois).sort((a, b) => a.mois - b.mois).map(ph => ({ m: ph.mois, e: ens(ph) })).filter(x => x.e);
-        const der = mois.find(x => x.m === photo.mois) || null;
-        if (der && mois.length) {
-          const vus = new Set(); mois.forEach(x => x.e.forEach(mt => vus.add(mt)));
-          const departs = [...vus].filter(mt => !der.e.has(mt)).length, moy = mois.reduce((a, x) => a + x.e.size, 0) / mois.length;
-          v = moy ? departs / moy : null; extra = `${nb(departs)} départs · depuis ${MOIS[mois[0].m - 1]}`;
-        }
+        // 01/12/2026 : turn-over calculé à l'enregistrement du mois (photo.turnover, js/engine/turnover.js) :
+        // départs depuis janvier ÷ (effectif au 1er janvier + embauches) ; 2026 = taux global succursales France (reprise)
+        const T = root.Turnover, t = photo.turnover;
+        const r0 = T && t ? T.pourCodes(t, rs.map(r => String(r.code)), ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) : null;
+        if (r0) { v = r0.taux; extra = `${nb(r0.departs)} départs ÷ (${nb(r0.effectifDebut)} au 1er janv. + ${nb(r0.embauches)} embauches)${r0.global ? ' · succursales France' : ''}`; }
         break;
       }
       case 'mag100': v = actifs.filter(r => { const d = photo.magasins[String(r.code)]; const p = d ? Cockpit.COL.posit.f(d.N || {}, d.N1 || {}, m) : null; return p != null && p >= 1; }).length; break;

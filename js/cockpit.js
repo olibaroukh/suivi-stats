@@ -224,6 +224,12 @@
     const prevs = mags.map(r => COL.prev.f(photo.magasins[String(r.code)].N || {}, {}, m) * (multi ? (taux[r.devise] || 1) : 1));
     const compteurs = [['Magasins', mags.length], ['Magasins à 100 %', posit.filter(x => x != null && x >= 1).length], ['Prévisionnel ≥ 1,2 M€', prevs.filter(x => x >= 1.2e6).length]];
     if (themeId === 'confidence') compteurs.push(['Magasins utilisateurs', mags.filter(r => { const it = donnees(r).N; return it.ZN > 0 && it.ZM > 0; }).length]);
+    // 01/12/2026 : turn-over (départs ÷ (effectif au 1er janvier + embauches)) ; 2026 : seulement sur l'ensemble des succursales France
+    if (themeId === 'renta' && photo.turnover && root.Turnover) {
+      const toutesFr = magsTot.length && magsTot.every(r => r.pays === 'FRANCE' && r.type === 'Succursale') && magsTot.length >= ref.filter(r => r.pays === 'FRANCE' && r.type === 'Succursale' && r.nature !== 'Camion' && String(r.ar || '').toUpperCase() !== 'OCM' && photo.magasins[String(r.code)]).length;
+      const t = root.Turnover.pourCodes(photo.turnover, magsTot.map(r => String(r.code)), toutesFr);
+      if (t && t.taux != null) compteurs.push([`Turn-over depuis janvier (${t.departs} départs)`, (t.taux * 100).toFixed(1).replace('.', ',') + ' %']);
+    }
     if (themeId === 'restes') compteurs.push(['Taux d’indus ≤ 1 %', mags.filter(r => { const v = (photo.magasins[String(r.code)].N || {}).BV; return v != null && v <= 0.01; }).length]);
     // Absentéisme : colonne retirée quand aucun magasin du périmètre n'a de rapport agenda RH (franchises, international)
     const colsMd = th.cols.includes('absent') && total.v.absent == null ? th.cols.filter(k => k !== 'absent') : th.cols;
@@ -383,7 +389,7 @@
     const synthese = `<table class="ck-syn"><thead><tr><th class="nm" colspan="2">${esc(md.sousLib || 'Périmètre')}</th>${md.cols.map(k => `<th>${esc(COL[k].lib)}</th>`).join('')}</tr></thead><tbody>
       ${md.sous.map(s => ligneSyn(s, '')).join('')}${ligneSyn(md.total, 'tot', 'TOTAL ' + (md.perim.lib.split(' – ')[1] || md.perim.lib))}</tbody></table>`;
     const tops = md.top.filter(t => t.liste.length).map(t => `<div class="ck-top"><div class="l">Top 3 · ${esc(t.lib)}</div>${t.liste.map((x, i) => `<div class="r"><span>${['🥇', '🥈', '🥉'][i]}</span><b>${esc(x[0])}</b><em>${f(x[1], t.fmt, md.devTotal)}</em></div>`).join('') || '<div class="r muted">–</div>'}</div>`).join('');
-    const compteurs = md.compteurs.map(([l, v]) => `<div class="ck-cpt"><div class="v">${nb(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
+    const compteurs = md.compteurs.map(([l, v]) => `<div class="ck-cpt"><div class="v">${typeof v === 'string' ? esc(v) : nb(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
     // Positionnement du périmètre mois par mois (petite courbe à côté des compteurs)
     const spark = (() => { const s = md.serie; if (!s || s.length < 2) return '';
       const W = 230, H = 62, ps = s.map(x => x.posit), mn = Math.min(0.6, ...ps), mx = Math.max(1.15, ...ps);

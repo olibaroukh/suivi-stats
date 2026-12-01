@@ -79,7 +79,7 @@
   }
 
   async function construire(p) {
-    const { fichiers = [], pastes = {}, annee, mois, ref, spec, etatAnnee = {}, photoPrecedente = null, workerRatings = null, listesConfidence = null, codesIgnores = [] } = p;
+    const { fichiers = [], pastes = {}, annee, mois, ref, spec, etatAnnee = {}, photoPrecedente = null, photoAvant = null, turnoverReprise = null, workerRatings = null, listesConfidence = null, codesIgnores = [] } = p;
     const journal = [], alertes = [], sources = {};
     const etat = JSON.parse(JSON.stringify(etatAnnee || {}));
     etat.lyleoo = etat.lyleoo || {}; etat.ocm = etat.ocm || {}; etat.site = etat.site || {}; etat.avisFichiers = etat.avisFichiers || [];
@@ -336,6 +336,10 @@
       if (sansStats) journal.push(`${sansStats} personne(s) de l'export RH sans stats Cosium (matricule absent des exports par vendeur)`);
     }
     if (!sources.rh) sources.rh = { statut: 'absent' };
+    // Turn-over des succursales (01/12/2026) : export RH du mois comparé à celui du mois précédent (js/engine/turnover.js)
+    const Tn = root.Turnover || (typeof require !== 'undefined' ? require('./engine/turnover.js') : null);
+    const turnover = Tn ? Tn.calculer({ annee, mois, personnes, ref, photoAvant, reprise: turnoverReprise }) : null;
+    if (turnover) journal.push(`Turn-over ${turnover.perimetre ? 'succursales ' + turnover.perimetre : 'succursales'} : ${turnover.departs} départs ÷ (${turnover.effectifDebut} au 1er janvier + ${turnover.embauches} embauches) = ${(turnover.taux * 100).toFixed(1).replace('.', ',')} %${turnover.moisDeparts != null ? ` (ce mois-ci : ${turnover.moisDeparts} départs, ${turnover.moisEmbauches} embauches)` : ''}`);
 
     // Part de femmes et âge moyen par magasin (agrégés) ; genre et date de naissance retirés des fiches personnes
     if (personnes) {
@@ -343,7 +347,7 @@
       for (const c in demo) if (mag[c] && mag[c].N) Object.assign(mag[c].N, demo[c]);
       personnes = personnes.map(({ genre, naissance, ...reste }) => reste);
     }
-    const photo = Hub.mdcIntemp({ version: 2, annee, mois, genereLe: new Date().toISOString(), sources, magasins: mag, groupe, rh: personnes, statsVendeurs: stats, equipes, ocmActivite }, ref);
+    const photo = Hub.mdcIntemp({ version: 2, annee, mois, genereLe: new Date().toISOString(), sources, magasins: mag, groupe, rh: personnes, statsVendeurs: stats, equipes, ocmActivite, turnover }, ref);
     [...new Set(doublonsCode)].forEach(x => alertes.push(x));
     return { photo, etatAnnee: etat, rapport: { journal, alertes, ignores, listesConfidence: listesTrouvees, sources } };
   }

@@ -275,6 +275,15 @@
         <button id="btn-taux" style="margin-top:8px">Enregistrer les taux</button> <button id="btn-taux-maj" style="margin-top:8px" hidden>Mettre à jour maintenant (BCE)</button> <span class="muted" id="taux-info"></span>
       </div>
       <div class="carte">
+        <h2>Turn-over des succursales – reprise de l’année</h2>
+        <p class="aide">Turn-over = départs depuis le 1er janvier ÷ (effectif au 1er janvier + embauches de l’année). Il se met à jour tout seul chaque mois en comparant l’export RH du mois au précédent (départ = personne sortie de l’export RH, rattachée à son dernier magasin). Pour une année commencée sans historique (2026), saisis ici les chiffres à fin d’un mois enregistré : taux global des succursales France, détail par magasin, AR et pays à partir de janvier suivant.</p>
+        <div class="ligne-outils"><select id="to-mois" title="Mois enregistré"></select>
+          <label>Départs <input id="to-dep" type="number" min="0" style="width:80px"></label>
+          <label>Effectif au 1er janvier <input id="to-eff" type="number" min="0" style="width:80px"></label>
+          <label>Embauches <input id="to-emb" type="number" min="0" style="width:80px"></label></div>
+        <button id="btn-to" style="margin-top:8px">Enregistrer la reprise</button> <span class="muted" id="to-info"></span>
+      </div>
+      <div class="carte">
         <h2>Score santé & bilans de passage</h2>
         <p class="aide mode-cloud-seul">Lus directement dans zimbra-relay par le lien interne, sans autre connexion. Ils sont aussi relus à chaque calcul du mois.</p>
         <div class="mode-local">
@@ -415,7 +424,7 @@
  * ce qui force le navigateur à prendre les nouveaux fichiers dès qu'une version est publiée.
  * Toutes les 3 minutes et au retour sur l'onglet, l'appli revérifie version.json et propose « Mettre à jour ». */
 (function () {
-  var FICHIERS = ['lib/xlsx.full.min.js', 'lib/jszip.min.js', 'lib/jspdf.umd.min.js', 'lib/html2canvas.min.js', 'js/engine/cosium.js', 'js/engine/hub.js', 'js/engine/sources.js', 'js/engine/lyleoo.js', 'js/engine/ocm.js', 'js/engine/site.js', 'js/engine/equipe.js', 'js/pipeline.js', 'js/fiche.js', 'js/visite.js', 'js/cockpit.js', 'js/actions.js', 'js/challenges.js', 'js/mlme-cockpit.js', 'js/store.js', 'js/app.js'];
+  var FICHIERS = ['lib/xlsx.full.min.js', 'lib/jszip.min.js', 'lib/jspdf.umd.min.js', 'lib/html2canvas.min.js', 'js/engine/cosium.js', 'js/engine/hub.js', 'js/engine/sources.js', 'js/engine/lyleoo.js', 'js/engine/ocm.js', 'js/engine/site.js', 'js/engine/equipe.js', 'js/engine/turnover.js', 'js/pipeline.js', 'js/fiche.js', 'js/visite.js', 'js/cockpit.js', 'js/actions.js', 'js/challenges.js', 'js/mlme-cockpit.js', 'js/store.js', 'js/app.js'];
   function charger(v) {
     window.APP_VERSION = v;
     var q = v ? '?v=' + encodeURIComponent(v) : '';
