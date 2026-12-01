@@ -402,6 +402,9 @@
       if (completer) { if (!(r.misesAJour || []).length) manque.push('aucune source reconnue dans les fichiers'); }
       else {
         for (const x of ['cosium_n', 'cosium_n1']) if (!r.sources[x] || r.sources[x].statut !== 'recu') manque.push(Pipeline.LIBELLE_SOURCE[x]);
+        // 01/12/2026 : un seul serveur ou un seul envoi Cosium manquant suffit à arrêter (avant : alerte seulement, et enregistrement quand même)
+        if (S.cosiumManquants && S.cosiumManquants.length) manque.push(`Cosium incomplet (manque ${S.cosiumManquants.length > 8 ? S.cosiumManquants.length + ' envois' : S.cosiumManquants.join(', ')})`);
+        else (r.alertes || []).filter(a => /^Cosium N(-1)? : serveur .* absent/.test(a)).forEach(a => manque.push(a));
         if (r.sources.sante && r.sources.sante.statut === 'absent') manque.push('Score santé');
       }
       if (manque.length) { $('#calc-info').textContent = `Calculé mais PAS enregistré : ${manque.join(', ')}. Vérifie le rapport, puis « Enregistrer la photo du mois » si c'est voulu.`; $('#btn-enregistrer').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -1488,7 +1491,7 @@
   // le plus récent dont les exports se terminent bien sur le mois traité (période lue dans les CSV).
   async function recupererZimbra() {
     const annee = +$('#imp-annee').value, mois = +$('#imp-mois').value, k = `${annee}-${pad(mois)}`, info = t => { $('#zimbra-info').textContent = t; };
-    $('#btn-zimbra').disabled = true;
+    $('#btn-zimbra').disabled = true; S.cosiumManquants = null;
     try {
       info('Recherche des mails…');
       const r = await Store.api('/zimbra/pieces?mois=' + k); const d = await r.json();
@@ -1516,6 +1519,7 @@
       gardes.push(...Object.values(parCle));
       const serveurs = ['EURO', 'CANADA', 'IRLANDE', 'SUISSE', 'UK', 'MARTINIQUE', 'ISRAEL'];
       const manquants = serveurs.flatMap(s => [1, 2, 3, 4].map(n => `${s} ${n}/4`)).filter(c => !parCle[c]);
+      S.cosiumManquants = manquants; // 01/12/2026 : « Boucler le mois » s'arrête s'il en manque
       bilan.push(`Cosium : ${Object.keys(parCle).length} / 28` + (manquants.length ? ` (manque ${manquants.length > 8 ? manquants.length + ' envois' : manquants.join(', ')})` : ' ✓')
         + ` – ${cos.length} ZIP Cosium trouvé(s) dans la boîte` + (rejets.length ? `, ${rejets.length} écarté(s) car d'un autre mois (ex. ${rejets.slice(0, 2).join(' ; ')})` : ''));
       console.info('Zimbra – pièces trouvées', pieces);
@@ -1576,10 +1580,16 @@
       // 07/11/2026 : ce qui est arrivé depuis le dernier enregistrement du mois → préparation + calcul en un clic
       const depuis = ph ? Date.parse(ph.completeLe || ph.genereLe) : 0;
       const nouv = x.pieces.filter(p => p.date > depuis && !(ph && p.type === 'cosium'));
-      const nbCos = new Set(x.pieces.filter(p => p.type === 'cosium').map(p => p.nom)).size;
+      // 01/12/2026 : compté par serveur et par mail n/4 (7 serveurs, envois à partir du 20 du mois traité) — même règle que le Worker
+      const SRV = { '01': 'EURO', '12': 'CANADA', '35': 'IRLANDE', '41': 'SUISSE', '44': 'UK', '59': 'MARTINIQUE', '97': 'ISRAEL' };
+      const [ka, km] = k.split('-').map(Number), dDeb = Date.UTC(ka, km - 1, 20), dFin = Date.UTC(ka, km, 26), envois = new Set();
+      for (const p of x.pieces) { if (p.type !== 'cosium' || p.date < dDeb || p.date > dFin) continue;
+        const mm = String(p.sujet || '').match(/(\d{2})\s*OPTI\s*\d+\s*(\d)\s*\/\s*4/i) || String(p.nom || '').match(/(\d{2})\s*OPTI\s*\d+[\s_-]*(\d)\s*[\/_-]?\s*4/i);
+        if (mm && SRV[mm[1]] && +mm[2] >= 1 && +mm[2] <= 4) envois.add(mm[1] + '|' + mm[2]); }
+      const nbCos = envois.size, manqueCos = Object.entries(SRV).flatMap(([c, n]) => [1, 2, 3, 4].filter(i => !envois.has(c + '|' + i)).map(i => `${n} ${i}/4`));
       const libP = p => p.type === 'cosium' ? 'Cosium' : p.type === 'confidence' ? 'Confidence' : p.type === 'restes' ? 'Restes dus' : p.nom.replace(/\.(xlsx?|csv|zip)$/i, '');
       let alerte = '';
-      if (!ph) alerte = nbCos >= 28 ? `🔔 Cosium complet (28 / 28) : le mois peut être calculé.` : nbCos ? `Cosium : ${nbCos} / 28 envois reçus pour l’instant.` : '';
+      if (!ph) alerte = nbCos >= 28 ? `🔔 Cosium complet (28 / 28) : le mois peut être calculé.` : nbCos ? `Cosium : ${nbCos} / 28 envois reçus pour l’instant (manque : ${manqueCos.length > 8 ? manqueCos.length + ' envois' : manqueCos.join(', ')}).` : '';
       else if (nouv.length) alerte = `🔔 ${nouv.length} fichier(s) reçu(s) depuis le dernier enregistrement : ${[...new Set(nouv.map(libP))].map(esc).join(', ')}.`;
       const prete = (!ph && nbCos >= 28) || (ph && nouv.length);
       const bandeau = alerte ? `<div class="am-alerte"><span>${alerte}</span>${prete ? `<button class="primaire" id="am-auto">${ph ? 'Intégrer et enregistrer' : 'Boucler le mois'}</button>` : ''}</div>` : '';
