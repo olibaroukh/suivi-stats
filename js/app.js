@@ -763,13 +763,13 @@
   const FRANCH = ['ca', 'optique', 'audio'].map(t => ({ perim: 'franchises', theme: t }));
   const ACTIONS = { special: 'actions', lib: 'Les Actions de l’Année' };
   const DIFFUSION_DEFAUT = { jour: 1, destinataires: [
-    { nom: 'Olivier Baroukh', email: 'olivier.baroukh@optical-center.com', ecrans: [SIEGE, ...SUCC, { special: 'mlme', lib: 'Managers Leaders & Magasins d’Excellence' }, { perim: 'ocm', theme: 'ocmAct' }, ACTIONS] },
+    { nom: 'Olivier Baroukh', email: 'olivier.baroukh@optical-center.com', ecrans: [SIEGE, ...SUCC, { special: 'mlme', lib: 'Managers Leaders & Magasins d’Excellence', detail: true }, { perim: 'ocm', theme: 'ocmAct' }, ACTIONS] },
     { nom: 'Laurent Levy', email: 'laurent.levy@optical-center.com', ecrans: [SIEGE, ...SUCC, ...FRANCH, ...INTER, { special: 'mlme', lib: 'Managers Leaders & Magasins d’Excellence' }, { perim: 'ocm', theme: 'ocmAct' }, ACTIONS] },
     { nom: 'Sacha Assola', email: 'sacha.assola@optical-center.com', ecrans: [SIEGE, ...FRANCH] },
     { nom: 'Cécilia Lecomte', email: 'cecilia.lecomte@optical-center.com', exclurePays: ['ISRAEL', 'ISRAËL'], ecrans: [SIEGE, ...INTER] },
   ] };
   async function confDiffusion() { return (await Store.lireJSON('config/diffusion.json').catch(() => null)) || DIFFUSION_DEFAUT; }
-  const libEcran = e => e.lib || (() => { const p = CK.perims.find(x => x.id === e.perim); const t = e.theme === 'siege' ? '' : (Cockpit.THEMES[e.theme] || {}).lib; return [p ? p.lib : e.perim, t].filter(Boolean).join(' · '); })();
+  const libEcran = e => e.lib ? e.lib + (e.detail ? ' (avec détail par magasin)' : '') : (() => { const p = CK.perims.find(x => x.id === e.perim); const t = e.theme === 'siege' ? '' : (Cockpit.THEMES[e.theme] || {}).lib; return [p ? p.lib : e.perim, t].filter(Boolean).join(' · '); })();
   const slugMail = m => String(m).toLowerCase().replace(/[^a-z0-9]+/g, '-');
   async function capturerA3(pages, doc) {
     for (const pg of pages) {
@@ -806,7 +806,8 @@
           }
           if (e.special === 'mlme') {
             vue('challenges'); CHG.vue = 'cockpit'; if (![...$('#chg-mois').options].some(o => o.value === k)) await afficherChallenges(); $('#chg-mois').value = k; if ($('#chg-pays').options.length) $('#chg-pays').value = 'FRANCE'; $('#chg-ar').value = ''; $('#chg-q').value = '';
-            await afficherChallenges(); const pgs = [...document.querySelectorAll('#chg-apercu .mlme-page')]; if (pgs.length) { await capturerA3(pgs, doc); libs.push(libEcran(e)); }
+            // 01/12/2026 : synthèse seule, ou synthèse + pages de détail par magasin si l'écran le demande (e.detail)
+            await afficherChallenges(); const pgs = [...document.querySelectorAll('#chg-apercu .mlme-page')].slice(0, e.detail ? undefined : 1); if (pgs.length) { await capturerA3(pgs, doc); libs.push(libEcran(e)); }
             continue;
           }
           if (![...$('#ck-photo').options].some(o => o.value === k)) $('#ck-photo').insertAdjacentHTML('afterbegin', `<option value="${k}">${k}</option>`);
@@ -854,7 +855,7 @@
         <td><input data-d="${i}" data-k="nom" value="${esc(d.nom)}" placeholder="Nom"><input data-d="${i}" data-k="email" value="${esc(d.email)}" placeholder="adresse e-mail">
           <label class="muted">Pays exclus <input data-d="${i}" data-k="exclurePays" value="${esc((d.exclurePays || []).join(', '))}" placeholder="ex. ISRAEL"></label>
           <a href="#" data-sup="${i}">Retirer ce destinataire</a></td>
-        <td>${d.ecrans.map((e, j) => `<div class="dif-e"><span>${esc(libEcran(e))}</span><a href="#" data-haut="${i},${j}" title="Monter">↑</a><a href="#" data-x="${i},${j}" title="Retirer">✕</a></div>`).join('')}
+        <td>${d.ecrans.map((e, j) => `<div class="dif-e"><span>${esc(libEcran(e))}</span>${e.special === 'mlme' ? `<a href="#" data-det="${i},${j}" title="Ajouter ou retirer les pages de détail par magasin">${e.detail ? 'synthèse seule' : '+ détail par magasin'}</a>` : ''}<a href="#" data-haut="${i},${j}" title="Monter">↑</a><a href="#" data-x="${i},${j}" title="Retirer">✕</a></div>`).join('')}
           <div class="dif-aj"><select data-ap="${i}">${optPerim}</select><select data-at="${i}"></select><button data-aj="${i}">+ Ajouter l’écran</button></div></td></tr>`).join('')}</tbody></table>
         <div class="ligne-outils"><button id="dif-nouveau">+ Ajouter un destinataire</button><button class="primaire" id="dif-sauver"${modifie ? '' : ' disabled'}>Enregistrer les modifications</button><span class="muted" id="dif-sauve-info"></span></div>`;
       const themes = i => { const v = $(`[data-ap="${i}"]`).value, p = CK.perims.find(x => x.id === v);
@@ -864,6 +865,7 @@
       $('#dif-liste').querySelectorAll('input[data-d]').forEach(x => x.onchange = () => { const d = cfg.destinataires[+x.dataset.d];
         d[x.dataset.k] = x.dataset.k === 'exclurePays' ? x.value.split(',').map(v => v.trim()).filter(Boolean) : x.value.trim(); if (x.dataset.k === 'exclurePays' && !d.exclurePays.length) delete d.exclurePays; modifie = true; $('#dif-sauver').disabled = false; });
       $('#dif-liste').querySelectorAll('[data-x]').forEach(x => x.onclick = ev => { ev.preventDefault(); const [i, j] = x.dataset.x.split(',').map(Number); cfg.destinataires[i].ecrans.splice(j, 1); maj(); });
+      $('#dif-liste').querySelectorAll('[data-det]').forEach(x => x.onclick = ev => { ev.preventDefault(); const [i, j] = x.dataset.det.split(',').map(Number); const e = cfg.destinataires[i].ecrans[j]; if (e.detail) delete e.detail; else e.detail = true; maj(); });
       $('#dif-liste').querySelectorAll('[data-haut]').forEach(x => x.onclick = ev => { ev.preventDefault(); const [i, j] = x.dataset.haut.split(',').map(Number); if (!j) return; const l = cfg.destinataires[i].ecrans; [l[j - 1], l[j]] = [l[j], l[j - 1]]; maj(); });
       $('#dif-liste').querySelectorAll('[data-aj]').forEach(x => x.onclick = () => { const i = +x.dataset.aj, v = $(`[data-ap="${i}"]`).value;
         cfg.destinataires[i].ecrans.push(v === '__mlme' ? { special: 'mlme', lib: 'Managers Leaders & Magasins d’Excellence' } : v === '__actions' ? ACTIONS : { perim: v, theme: $(`[data-at="${i}"]`).value }); maj(); });
