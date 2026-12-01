@@ -124,7 +124,8 @@
       } else if (/\.json$/i.test(it.nom)) {
         // 07/11/2026 : activité OC Mobile préparée par Claude depuis la base de l'artefact « Activité OCM »
         let d = null; try { d = JSON.parse(texte(it.buf)); } catch (e) { /* pas du JSON */ }
-        if (d && d.type === 'recup-gsheet' && Array.isArray(d.lignes)) { if (!autres.recup || String(d.luLe) >= String(autres.recup[0].gs && autres.recup[0].gs.luLe)) autres.recup = [{ nom: it.nom, gs: d }]; continue; }
+        if (d && d.type === 'recup-gsheet' && (Array.isArray(d.rows) || Array.isArray(d.lignes))) // 01/12/2026 : relevé version 2 = « rows » (avant : seul « lignes » accepté → JSON non reconnu)
+        { if (!autres.recup || String(d.luLe) >= String(autres.recup[0].gs && autres.recup[0].gs.luLe)) autres.recup = [{ nom: it.nom, gs: d }]; continue; }
         if (d && d.type === 'ocm-activite' && d.ocm) { if (!autres.ocm_act || String(d.genereLe) >= String(autres.ocm_act.genereLe)) autres.ocm_act = d; }
         else ignores.push(it.nom + ' (JSON non reconnu)');
       } else ignores.push(it.nom);
