@@ -385,9 +385,11 @@
   // 27/11/2026 : « Boucler le mois » = fichiers relevés par mail + fichiers déposés / collés → calcul → enregistrement automatique.
   // Ne s'arrête avant l'enregistrement que si une source indispensable manque (Cosium N / N-1, score santé) ou si rien de nouveau.
   async function bouclerMois({ garderDeposes = false, annee, mois } = {}) {
+    // 01/12/2026 : depuis l'accueil, les fichiers déjà déposés / collés pour CE mois sont gardés (avant : effacés → bouclage à refaire)
+    const memeMois = !annee || (+$('#imp-annee').value === +annee && +$('#imp-mois').value === +mois);
     if (annee) { $('#imp-annee').value = annee; $('#imp-mois').value = mois; }
     if (S.majCompleter) S.majCompleter();
-    if (!garderDeposes) { S.fichiers = []; $('#liste-fichiers').innerHTML = ''; }
+    if (!garderDeposes && !memeMois) { S.fichiers = []; $('#liste-fichiers').innerHTML = ''; ['lyleoo', 'site'].forEach(x => { if ($('#paste-' + x)) $('#paste-' + x).value = ''; }); }
     vue('import');
     $('#btn-boucler').disabled = true;
     try {
@@ -1540,7 +1542,7 @@
       const parType = {};
       for (const p of pieces.filter(p => p.type === 'autre')) {
         info('Autres fichiers : ' + p.nom);
-        let f; try { f = await telecharger(p); } catch (e) { continue; }
+        let f; try { f = await telecharger(p); } catch (e) { bilan.push(`${p.nom} : téléchargement impossible (${e.message})`); continue; }
         let ty = null;
         try {
           if (/\.xlsx?$/i.test(p.nom)) ty = Pipeline.typeClasseur(XLSX.read(await f.arrayBuffer(), { type: 'array', sheetRows: 2 }));
