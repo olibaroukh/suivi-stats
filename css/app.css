@@ -1026,3 +1026,24 @@ a.bouton[hidden]{display:none}
 .cockpit tr.tot>td:last-child{border-top-right-radius:8px;border-bottom-right-radius:8px}
 #an-liste table{border-collapse:collapse}#an-liste th,#an-liste td{text-align:left;vertical-align:top;padding:4px 6px;border-bottom:1px solid #e5e5e5}#an-liste code{font-size:11px;word-break:break-all}
 #obj-table{border-collapse:collapse;font-size:13px}#obj-table th,#obj-table td{padding:3px 4px;border-bottom:1px solid #eee;white-space:nowrap}#obj-table th{position:sticky;top:0;background:#fff;vertical-align:bottom;white-space:normal}
+
+/* MLME – pages de détail par magasin (01/12/2026) */
+#chg-apercu .mc-echelle+.mc-echelle{margin-top:14px}
+.mlme-detail{gap:8px}.mlme-detail .mc-head{position:relative}.mlme-detail h1{font-size:24px}
+.mlme-detail .md-pg{margin-left:auto;font-size:13px;color:#777;font-weight:700}
+.md-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px;line-height:1.15}
+.md-t th,.md-t td{border:1px solid #e6e2dc;padding:2px 3px;text-align:center;vertical-align:middle;overflow:hidden}
+.md-t thead th{background:#f6f3ef;font-size:8.5px;overflow-wrap:break-word;hyphens:auto;font-weight:700;color:#231F20}
+.md-t thead th small{display:block;font-weight:400;color:#777;font-size:7.5px;line-height:1.1;margin-top:1px}
+.md-t thead tr.grp th{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#fff;background:var(--c,#231F20)}
+.md-t thead tr.grp th.nm{background:#231F20}
+.md-t col.nm{width:140px}.md-t col.sc{width:36px}.md-t col.cp{width:90px}.md-t col.cpl{width:124px}.md-t col.s{width:52px}.md-t th.nm,.md-t td.nm{text-align:left}
+.md-t td.nm b{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.md-t td.nm small{display:block;color:#888;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-t td.sc{font-size:13px;font-weight:800;background:#faf8f5}.md-t td.sc small{font-size:8px;font-weight:400;color:#888}
+.md-t td.sc.q{background:#1E8A52;color:#fff}.md-t td.sc.q small{color:#e8f5ee}
+.md-t td.ok{background:#e7f4ec;color:#1E6B42}.md-t td.ko{background:#fbe9e8;color:#B3261E}.md-t td.na{color:#aaa}
+.md-t td.cp{font-size:8.5px;line-height:1.2}.md-t td.cp span{white-space:nowrap}.md-t td.cp span.ok{color:#1E6B42;font-weight:700}.md-t td.cp span.ko{color:#B3261E;font-weight:700}.md-t td.cp span.na{color:#aaa}
+.md-t td.cp{background:#fff}.md-t td.cp.ok{background:#e7f4ec}.md-t td.cp.ko{background:#fff6f5}
+.md-t tr.ar td{background:#231F20;color:#fff;text-align:left;font-weight:700;font-size:10px;letter-spacing:.5px;padding:3px 8px}
+.md-t tbody tr:not(.ar){height:34px}
+.mlme-detail .mc-pied i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}.mlme-detail .mc-pied i.ok{background:#e7f4ec;border:1px solid #1E8A52}.mlme-detail .mc-pied i.ko{background:#fbe9e8;border:1px solid #B3261E}.mlme-detail .mc-pied i.na{background:#fff;border:1px solid #ccc}

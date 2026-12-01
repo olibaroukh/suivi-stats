@@ -806,7 +806,7 @@
           }
           if (e.special === 'mlme') {
             vue('challenges'); CHG.vue = 'cockpit'; if (![...$('#chg-mois').options].some(o => o.value === k)) await afficherChallenges(); $('#chg-mois').value = k; if ($('#chg-pays').options.length) $('#chg-pays').value = 'FRANCE'; $('#chg-ar').value = ''; $('#chg-q').value = '';
-            await afficherChallenges(); const pg = $('#chg-apercu .mlme-page'); if (pg) { await capturerA3([pg], doc); libs.push(libEcran(e)); }
+            await afficherChallenges(); const pgs = [...document.querySelectorAll('#chg-apercu .mlme-page')]; if (pgs.length) { await capturerA3(pgs, doc); libs.push(libEcran(e)); }
             continue;
           }
           if (![...$('#ck-photo').options].some(o => o.value === k)) $('#ck-photo').insertAdjacentHTML('afterbegin', `<option value="${k}">${k}</option>`);
@@ -1099,11 +1099,13 @@
     if (CHG.vue === 'cockpit') {
       const per = [pays ? pays.charAt(0) + pays.slice(1).toLowerCase() : 'Toutes les succursales', ar ? 'AR ' + ar : '', q ? '« ' + $('#chg-q').value.trim() + ' »' : ''].filter(Boolean).join(' · ');
       $('#chg-info').textContent = `${ls.length} succursales · critères à fin ${MOIS[photo.mois - 1]} ${photo.annee}.`;
-      $('#chg-apercu').innerHTML = `<div class="mc-echelle">${MlmeCockpit.rendre(ls, { periode: `À fin ${MOIS[photo.mois - 1]} ${photo.annee}`, perimetre: 'Succursales – ' + per })}</div>`;
+      const optsMc = { periode: `À fin ${MOIS[photo.mois - 1]} ${photo.annee}`, perimetre: 'Succursales – ' + per };
+      // 01/12/2026 : page 1 = synthèse, pages suivantes = toutes les succursales avec chaque critère en détail
+      $('#chg-apercu').innerHTML = [MlmeCockpit.rendre(ls, optsMc), ...MlmeCockpit.rendreDetail(ls, optsMc)].map(h => `<div class="mc-echelle">${h}</div>`).join('');
       // Listes « qualifiés et plus proches » : on retire les lignes qui ne tiennent pas entièrement (jamais de ligne coupée)
       $('#chg-apercu').querySelectorAll('.mc-liste').forEach(box => { const bas = box.getBoundingClientRect().bottom; const trs = [...box.querySelectorAll('tr')];
         for (let i = trs.length - 1; i >= 0 && trs[i].getBoundingClientRect().bottom > bas + 0.5; i--) trs[i].remove(); });
-      const e = $('#chg-apercu .mc-echelle'), sc = Math.min(1, ($('#chg-apercu').clientWidth - 4) / 1587); e.style.transform = `scale(${sc})`; e.style.height = (1123 * sc) + 'px';
+      const sc = Math.min(1, ($('#chg-apercu').clientWidth - 4) / 1587); $('#chg-apercu').querySelectorAll('.mc-echelle').forEach(e => { e.style.transform = `scale(${sc})`; e.style.height = (1123 * sc) + 'px'; });
       $('#chg-apercu').onclick = null; $('#chg-apercu').onchange = null; return;
     }
     $('#chg-info').textContent = `Critères automatiques à fin ${MOIS[photo.mois - 1]} ${photo.annee}. Saisissez ici les critères manuels de vos succursales.`;
@@ -1202,11 +1204,9 @@
     dessiner(); $('#ac-editeur').hidden = false;
   }
   async function pdfMlme() {
-    const page = $('#chg-apercu .mlme-page'); if (!page) return;
+    const pages = [...document.querySelectorAll('#chg-apercu .mlme-page')]; if (!pages.length) return;
     const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit: 'mm', format: 'a3', orientation: 'landscape' });
-    const clone = page.cloneNode(true), hote = document.createElement('div'); hote.style.cssText = 'position:fixed;left:-10000px;top:0'; hote.appendChild(clone); document.body.appendChild(hote);
-    const canvas = await html2canvas(clone, { scale: 2, backgroundColor: '#ffffff', logging: false }); hote.remove();
-    doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 420, 297);
+    await capturerA3(pages, doc); // synthèse + pages de détail par magasin
     telecharger(doc.output('blob'), `Managers Leaders et Magasins d'Excellence - ${$('#chg-mois').value}.pdf`);
   }
   async function pdfActions() {

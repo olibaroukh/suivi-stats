@@ -66,6 +66,53 @@
       <footer class="mc-pied"><span>Critères à fin de mois : automatiques (Suivi Stats, zimbra-relay) et manuels (saisis par les AR)</span><span class="slogan">Entendre et voir UNIQUEMENT le <b>BIEN</b></span></footer>
     </div>`;
   }
-  const api = { rendre };
+  // 01/12/2026 : pages suivantes — tableau de toutes les succursales du périmètre, notes ML / ME et chaque critère
+  // en détail (valeur mesurée, vert = atteint, rouge = pas encore, gris = non renseigné). Regroupé par AR ; un AR
+  // commence une nouvelle page s'il ne tient pas en entier sur la page en cours.
+  const PAR_PAGE = 23;
+  const COMPOSES = { ml: [1, 4, 9], me: [3, 8, 9] }; // colonnes plus larges (critères à plusieurs conditions)
+  const COURTS = { ml: ['Décision', 'Équipe gagnante', 'Formation', 'Intell. orga.', 'Gestionnaire', 'Compét. émot.', 'Négociation', 'Créativité', 'Notoriété', 'Communiquer'],
+    me: ['Commerce', 'Leadership', 'Notoriété', 'Ressources humaines', 'Gestion', 'Fidélisation', 'Kaizen', 'Rentabilité', 'Performance', 'Valeur OC'] };
+  function cellule(c) {
+    const r = c[2] || {}, cls = r.s === 'ok' ? 'ok' : r.s === 'ko' ? 'ko' : 'na';
+    let t;
+    if (Array.isArray(r.val)) t = r.val.map(x => `<span class="${x.s === 'ok' ? 'ok' : x.s === 'ko' ? 'ko' : 'na'}">${esc(x.t)}</span>`).join(' ');
+    else t = esc(r.val != null && r.val !== '' ? r.val : r.s === 'ok' ? 'OK' : r.s === 'ko' ? 'Non' : '–');
+    return `<td class="${cls}${Array.isArray(r.val) ? ' cp' : ''}">${t}</td>`;
+  }
+  function rendreDetail(ls, opts = {}) {
+    if (!ls.length) return [];
+    const ref0 = ls[0].ch, OR = '#C9A227', BL = '#3F63C7';
+    const th = (cle, i, c) => `<th class="${cle}${COMPOSES[cle].includes(i) ? ' cp' : ''}"><b>${i + 1}</b> ${esc((COURTS[cle] && COURTS[cle][i]) || court(c[0]))}<small>${esc(c[1])}</small></th>`;
+    const col = cle => ref0[cle].map((c, i) => `<col class="${cle === 'me' && i === 8 ? 'cpl' : COMPOSES[cle].includes(i) ? 'cp' : 's'}">`).join(''); // Performance (5 conditions) plus large
+    const colgroup = `<colgroup><col class="nm"><col class="sc">${col('ml')}<col class="sc">${col('me')}</colgroup>`;
+    const thead = `${colgroup}<thead><tr class="grp"><th rowspan="2" class="nm">Magasin</th><th colspan="11" class="ml" style="--c:${BL}">Manager Leader</th><th colspan="11" class="me" style="--c:${OR}">Magasin d’Excellence</th></tr>
+      <tr><th class="sc ml">Note</th>${ref0.ml.map((c, i) => th('ml', i, c)).join('')}<th class="sc me">Note</th>${ref0.me.map((c, i) => th('me', i, c)).join('')}</tr></thead>`;
+    const ligne = x => `<tr><td class="nm"><b>${esc(x.r.magasin)}</b><small>${esc(x.r.code)}${x.r.manager ? ' · ' + esc(x.r.manager) : ''}</small></td>
+      <td class="sc ${x.ch.sml.ok >= SEUIL ? 'q' : ''}">${x.ch.sml.ok}<small>/10</small></td>${x.ch.ml.map(cellule).join('')}
+      <td class="sc ${x.ch.sme.ok >= SEUIL ? 'q' : ''}">${x.ch.sme.ok}<small>/10</small></td>${x.ch.me.map(cellule).join('')}</tr>`;
+    // Regroupement par AR (ls est déjà trié par AR puis magasin)
+    const groupes = []; ls.forEach(x => { const k = x.r.ar || '—'; const g = groupes[groupes.length - 1]; if (g && g.ar === k) g.l.push(x); else groupes.push({ ar: k, l: [x] }); });
+    const pages = []; let cur = [], n = 0;
+    const fin = () => { if (cur.length) pages.push(cur); cur = []; n = 0; };
+    for (const g of groupes) {
+      if (n && n + 1 + g.l.length > PAR_PAGE) fin(); // l'AR ne tient pas en entier : nouvelle page
+      let reste = g.l, suite = false;
+      const q = g.l.filter(x => x.ch.sml.ok >= SEUIL).length, qe = g.l.filter(x => x.ch.sme.ok >= SEUIL).length;
+      while (reste.length) {
+        const part = reste.slice(0, PAR_PAGE - n - 1);
+        cur.push(`<tr class="ar"><td colspan="23">AR ${esc(g.ar)}${suite ? ' (suite)' : ` · ${g.l.length} succursale${g.l.length > 1 ? 's' : ''} · Managers Leaders qualifiés : ${q} · Magasins d’Excellence qualifiés : ${qe}`}</td></tr>`);
+        part.forEach(x => cur.push(ligne(x))); n += 1 + part.length; reste = reste.slice(part.length); suite = true;
+        if (reste.length) fin();
+      }
+    }
+    fin();
+    return pages.map((rows, i) => `<div class="mlme-page mlme-detail" lang="fr">
+      <header class="mc-head"><img src="assets/logo-optical-center.png" alt=""><div><div class="mc-sur">${esc(opts.periode || '')}</div><h1>Managers Leaders et Magasins d’Excellence – détail par magasin</h1><div class="mc-per">${esc(opts.perimetre || '')}</div></div><div class="md-pg">${i + 2} / ${pages.length + 1}</div></header>
+      <table class="md-t">${thead}<tbody>${rows.join('')}</tbody></table>
+      <footer class="mc-pied"><span><i class="ok"></i>atteint <i class="ko"></i>pas encore <i class="na"></i>non renseigné · qualifié à partir de 7/10 · critères manuels saisis par les AR</span><span class="slogan">Entendre et voir UNIQUEMENT le <b>BIEN</b></span></footer>
+    </div>`);
+  }
+  const api = { rendre, rendreDetail };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MlmeCockpit = api;
 })(typeof self !== 'undefined' ? self : this);
