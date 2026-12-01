@@ -317,7 +317,7 @@
       sources.rh = { statut: 'recu', detail: `${r.personnes.length} personnes – export déposé dans bilan-passage le ${String(p.rhDepot.recuLe || '').slice(0, 10).split('-').reverse().join('/')} (${r.exclus} lignes écartées : postes non retenus ou sans code site)` };
     }
     else if (un('rh')) { const r = Eq.rh(XLSX, un('rh').wb); personnes = r.personnes; sources.rh = { statut: 'recu', detail: `${r.personnes.length} personnes (${r.exclus} lignes écartées : postes non retenus ou sans site)` }; }
-    else if (photoPrecedente && photoPrecedente.rh) { personnes = photoPrecedente.rh; sources.rh = { statut: 'repris', detail: 'export RH du mois précédent' }; }
+    else if (photoPrecedente && photoPrecedente.rh) { personnes = photoPrecedente.rh; sources.rh = { statut: 'repris', detail: 'export RH du mois précédent (aucun export effectif de ce mois transmis par l’import RH de bilan-passage)' }; }
     let stats = null;
     if (vendeurs.length) { stats = Eq.indexVendeurs(vendeurs.map(v => ({ report: v.pr.report, rows: v.pr.rows }))); sources.stat_indiv = { statut: 'recu', detail: `${Object.keys(stats).length} matricules` }; }
     else if (photoPrecedente && photoPrecedente.statsVendeurs) { stats = photoPrecedente.statsVendeurs; sources.stat_indiv = { statut: 'repris', detail: 'stats du mois précédent' }; }

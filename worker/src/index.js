@@ -682,7 +682,8 @@ async function routes(request, env) {
       return json({ ok: true, pieces: rel.concat(direct) }, 200, h);
     }
     const id = url.searchParams.get('id') || '', part = url.searchParams.get('part') || '';
-    if (!/^-?\d+(:\d+)?$/.test(id) || !/^[\d.,]+$/.test(part)) return erreur('Paramètres invalides', 400, h);
+    // 01/12/2026 : le relevé du Google Sheet (id « gsheet-recup », part = AAAA-MM) était refusé ici → taux de récup jamais repris par « Boucler le mois »
+    if (!/^(-?\d+(:\d+)?|gsheet-recup)$/.test(id) || !/^([\d.,]+|\d{4}-\d{2})$/.test(part)) return erreur('Paramètres invalides', 400, h);
     const rp = await env.DB.prepare('SELECT cle_r2 FROM releve_pieces WHERE id = ? AND part = ?').bind(id, part).first();
     if (rp && rp.cle_r2) { const o = await env.FICHIERS.get(rp.cle_r2); if (o) return new Response(o.body, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...h } }); }
     if (!enDirect) return erreur('Connexion Zimbra expirée : déconnectez-vous puis reconnectez-vous.', 409, h);
