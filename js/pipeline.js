@@ -154,6 +154,10 @@
       l1.forEach(l => { const o = {}; COLS_N1.forEach(c => o[c] = l[c]); o.ET = l.AF ? l.U * 100 / l.AF : null; o.EH = l.U != null && l.V != null ? l.U * l.V : null;
         if (mag[l.code]) mag[l.code].N1 = o; });
       sources.cosium_n1 = { statut: 'recu', detail: `${srvN1.length} serveur(s)` };
+      // 02/12/2026 : sans CA contacto N-1, la fiche n'affiche pas l'évolution contacto → on le dit dans le rapport
+      Object.keys(cosN1).filter(x => x !== 'IRLANDE' && !cosN1[x].contacto).forEach(x => alertes.push(`Cosium N-1 : contactologie absente pour ${x} (évolution CA contacto impossible sur les fiches)`));
+      const sansR1 = Object.values(mag).filter(m => m.N.R > 0 && !(m.N1.R > 0) && m.N.serveur !== 'IRLANDE').length;
+      if (sansR1) alertes.push(`CA contacto N-1 nul ou absent pour ${sansR1} magasin(s) alors que le CA contacto N existe (pas d'évolution sur la fiche)`);
       ['EURO','CANADA','IRLANDE','SUISSE','UK','MARTINIQUE','ISRAEL'].filter(x => !srvN1.includes(x)).forEach(x => alertes.push(`Cosium N-1 : serveur ${x} absent`));
     } else sources.cosium_n1 = { statut: 'absent' };
 
