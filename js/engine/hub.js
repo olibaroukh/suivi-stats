@@ -13,6 +13,7 @@
       for (const r of p.rows) m[r.code] = r;
       (idx[srv] = idx[srv] || {})[rep] = m;
     }
+    const cle = x => String(x).toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
     // valeurs d'un indicateur pour un code Cosium donné
     function valueFor(srv, s, c) {
       let terms = s.terms.filter(t => t.server === srv && !t.skip);
@@ -23,7 +24,11 @@
         const m = idx[srv] && idx[srv][t.report];
         if (!m) continue;
         fileThere = true;
-        const r = m[c]; if (r && r[t.name] != null) { val += r[t.name]; found = true; }
+        const r = m[c]; if (!r) continue;
+        let v = r[t.name];
+        // 02/12/2026 : en-tête lu sans tenir compte de la devise « (€) », des majuscules et des espaces (N-1 contacto sans évolution sur la fiche)
+        if (v == null) { const k = cle(t.name); const kk = Object.keys(r).find(x => cle(x) === k); if (kk) v = r[kk]; }
+        if (v != null) { val += v; found = true; }
       }
       return found ? val : (fileThere ? 0 : null);
     }
