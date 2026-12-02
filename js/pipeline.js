@@ -155,12 +155,18 @@
         if (mag[l.code]) mag[l.code].N1 = o; });
       sources.cosium_n1 = { statut: 'recu', detail: `${srvN1.length} serveur(s)` };
       // 02/12/2026 : sans CA contacto N-1, la fiche n'affiche pas l'évolution contacto → on le dit dans le rapport
-      Object.keys(cosN1).filter(x => x !== 'IRLANDE' && !cosN1[x].contacto).forEach(x => alertes.push(`Cosium N-1 : contactologie absente pour ${x} (évolution CA contacto impossible sur les fiches)`));
       const sansR1 = Object.values(mag).filter(m => m.N.R > 0 && !(m.N1.R > 0) && m.N.serveur !== 'IRLANDE').length;
       if (sansR1) alertes.push(`CA contacto N-1 nul ou absent pour ${sansR1} magasin(s) alors que le CA contacto N existe (pas d'évolution sur la fiche)`);
       ['EURO','CANADA','IRLANDE','SUISSE','UK','MARTINIQUE','ISRAEL'].filter(x => !srvN1.includes(x)).forEach(x => alertes.push(`Cosium N-1 : serveur ${x} absent`));
     } else sources.cosium_n1 = { statut: 'absent' };
 
+    // 02/12/2026 : alerte (sans blocage) quand un fichier Cosium attendu manque pour un serveur reçu (avant : seul un serveur entier absent était signalé)
+    const ETATS = { stat_optique: 'ventes optique', stat_audio: 'ventes audio', ca_audio: 'CA audio', contacto: 'contactologie (CA contacto)', pm_1ere_paire: 'prix moyen 1ère monture', carac_verres: 'caractéristiques verres', lyris: 'Lyris', mdc: 'MdC optique + solaire', positionnement: 'positionnement annuel' };
+    const ATTENDUS_N = Object.keys(ETATS), ATTENDUS_N1 = ['stat_optique', 'stat_audio', 'ca_audio', 'contacto'];
+    [['N', cosN, ATTENDUS_N], ['N-1', cosN1, ATTENDUS_N1]].forEach(([lib, cos, att]) => Object.keys(cos).forEach(x => {
+      const manque = att.filter(r => !cos[x][r] && !(x === 'IRLANDE' && r === 'contacto')).map(r => ETATS[r]);
+      if (manque.length) alertes.push(`Cosium ${lib} : ${x} – fichier(s) absent(s) : ${manque.join(', ')}${manque.includes(ETATS.contacto) ? ' (pas d’évolution CA contacto sur les fiches)' : ''}`);
+    }));
     const poser = (src, out, detail) => {
       let n = 0;
       reporterAncien(out, LIBELLE_SOURCE[src] || src);
