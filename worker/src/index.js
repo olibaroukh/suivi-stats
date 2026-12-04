@@ -924,6 +924,33 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     }
     return { mois: m, parMatricule };
   }
+  // 04/12/2026 : résultats de l'année pour l'Entretien annuel (zimbra-relay, réservé à Olivier puis aux AR).
+  // Cumul à fin du dernier mois enregistré : par magasin (CA, objectif, stats optique / audio, client mystère)
+  // et par personne (poste, entrée, magasins, stats Cosium par vendeur). Aucune donnée de salaire ici.
+  async resultatsAnnuels() {
+    await schema(this.env);
+    const m = (await this.moisDisponibles())[0]; if (!m) return { mois: null, annee: null, magasins: {}, personnes: {} };
+    const photo = await lireJSON(this.env, `donnees/${m}/photo.json`); if (!photo) return { mois: m, annee: null, magasins: {}, personnes: {} };
+    const nz = v => (v == null || v === '' || !isFinite(v)) ? null : +v;
+    const cle = x => String(x == null ? '' : x).trim().replace(/\.0+$/, '').replace(/^0+(?=\d)/, '');
+    const magasins = {};
+    for (const [code, d] of Object.entries(photo.magasins || {})) {
+      const n = (d && d.N) || {}, p = (d && d.N1) || {};
+      magasins[code] = {
+        objectif: nz(n.O) != null ? n.O * 1000 : null, ca: nz(n.P),
+        optique: { tc: nz(n.AF), panier: nz(n.V), sop: nz(n.AC), pcPct: nz(n.AD), pcEur: nz(n.AE), mdc: nz(n.AN), pm1: nz(n.W) },
+        audio: { panier: nz(n.AY), garantie: nz(n.BA), ventesAdd: nz(n.BC), depistage: nz(n.BE), ca: nz(n.Q), caN1: nz(p.Q) },
+        mystere: nz(n.CK),
+      };
+    }
+    const sv = photo.statsVendeurs || {}, personnes = {};
+    for (const [code, ls] of Object.entries(photo.equipes || {})) for (const pe of (ls || [])) {
+      const k = cle(pe.matricule); if (!k) continue;
+      const o = personnes[k] = personnes[k] || { matricule: k, prenom: pe.prenom || '', nom: pe.nom || '', poste: pe.poste || '', famille: pe.famille || '', entree: pe.entree || null, codes: [], stats: sv[k] || pe.s || null };
+      if (!o.codes.includes(code)) o.codes.push(code);
+    }
+    return { mois: m, annee: photo.annee || null, magasins, personnes };
+  }
   // Export RH déposé par zimbra-relay quand Olivier l'importe dans bilan-passage (un seul dépôt par mois).
   // Seules les colonnes utiles sont gardées ; fichier privé (administrateurs).
   async deposerRh(mois, lignes) {
