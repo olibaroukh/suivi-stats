@@ -937,7 +937,7 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     for (const [code, d] of Object.entries(photo.magasins || {})) {
       const n = (d && d.N) || {}, p = (d && d.N1) || {};
       magasins[code] = {
-        objectif: nz(n.O) != null ? n.O * 1000 : null, ca: nz(n.P),
+        objectif: nz(n.O) != null ? n.O * 1000 : null, ca: nz(n.P), encaisse: nz(n.ENC),
         optique: { tc: nz(n.AF), panier: nz(n.V), sop: nz(n.AC), pcPct: nz(n.AD), pcEur: nz(n.AE), mdc: nz(n.AN), pm1: nz(n.W) },
         audio: { panier: nz(n.AY), garantie: nz(n.BA), ventesAdd: nz(n.BC), depistage: nz(n.BE), ca: nz(n.Q), caN1: nz(p.Q) },
         mystere: nz(n.CK),
