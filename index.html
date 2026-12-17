@@ -359,6 +359,7 @@
           <div id="ac-perim">
             <label style="margin-top:10px">Pays</label><div class="chk" id="ac-pays"></div>
             <label style="margin-top:10px">Animateurs régionaux (AR)</label><div class="chk" id="ac-ar"></div>
+            <label style="margin-top:10px">Animateurs terrain</label><div class="chk" id="ac-at"></div>
             <label style="margin-top:10px">Directeurs pays</label><div class="chk" id="ac-dp"><span class="muted">Aucun directeur pays dans le référentiel</span></div>
             <label style="margin-top:10px">Franchisés / groupes</label><div class="chk" id="ac-groupes"></div>
             <div class="grille2" style="margin-top:10px">
@@ -373,6 +374,9 @@
           <button class="primaire" id="btn-acces-enregistrer">Enregistrer</button> <button id="btn-acces-annuler">Annuler</button>
           <span class="muted" id="ac-info"></span>
         </div>
+        <details style="margin-top:14px" id="acces-controle-d"><summary style="cursor:pointer"><b>Contrôle avant bascule</b> <span class="muted" id="acces-controle-resume">chaque animateur (AR et animateur terrain) a-t-il un compte qui le couvre ?</span></summary>
+          <p class="aide">Les animateurs seront reconnus par leur <b>compte</b> (catégorie + leur nom coché dans le périmètre) et non plus seulement par leur nom. Tant qu'un compte manque, la reconnaissance par nom continue de fonctionner en secours : personne ne perd l'accès. Quand tout est « OK », le secours par nom pourra être retiré.</p>
+          <div id="acces-controle" class="tableau-acces"></div></details>
         <details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Dernières connexions</summary><div id="acces-journal" class="tableau-acces"></div></details>
       </div>
       <div class="carte" id="carte-comhebdo" hidden>

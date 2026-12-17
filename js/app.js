@@ -1746,7 +1746,7 @@
     const p = (u && u.perimetre) || {};
     if (CATEGORIES.some(c => c[0] === p.categorie)) return { cle: p.categorie, auto: false };
     const plein = l => Array.isArray(l) && l.length;
-    const cle = p.tous ? 'direction' : plein(p.directeursPays) ? 'directeur-pays' : plein(p.ar) ? 'animateur-reseau' : plein(p.groupes) ? 'franchise' : plein(p.pays) ? 'direction' : '';
+    const cle = p.tous ? 'direction' : plein(p.directeursPays) ? 'directeur-pays' : plein(p.ar) ? 'animateur-reseau' : plein(p.animateursTerrain) ? 'animateur-terrain' : plein(p.groupes) ? 'franchise' : plein(p.pays) ? 'direction' : '';
     return { cle, auto: true };
   }
   const tri = (a, b) => String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' });
@@ -1757,6 +1757,7 @@
     const morceaux = [libTypes(p)].filter(Boolean);
     if (p.pays && p.pays.length) morceaux.push(p.pays.join(', '));
     if (p.ar && p.ar.length) morceaux.push('AR : ' + p.ar.join(', '));
+    if (p.animateursTerrain && p.animateursTerrain.length) morceaux.push('Animateur terrain : ' + p.animateursTerrain.join(', '));
     if (p.directeursPays && p.directeursPays.length) morceaux.push('Directeur pays : ' + p.directeursPays.join(', '));
     if (p.groupes && p.groupes.length) morceaux.push('Groupes : ' + p.groupes.join(', '));
     if (p.codes && p.codes.length) morceaux.push('+ ' + p.codes.join(', '));
@@ -1765,18 +1766,19 @@
     return morceaux.join(' · ') || 'Aucun magasin';
   }
   // Même règle que le Worker (worker/src/index.js › codesAutorises), pour l'aperçu
-  function nbMagasins(p) {
+  function magasinsDuPerim(p) {
     const n = x => String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
     const dans = (l, v) => Array.isArray(l) && l.some(x => n(x) === n(v));
-    return S.ref.filter(m => { let ok = !!p.tous || dans(p.codes, m.code) || dans(p.pays, m.pays) || dans(p.groupes, m.groupe) || dans(p.ar, m.ar) || dans(p.directeursPays, m.directeurPays); if (Array.isArray(p.types) && p.types.length && !dans(p.types, m.type) && !dans(p.codes, m.code)) ok = false; if (dans(p.exclurePays, m.pays) || dans(p.exclureCodes, m.code)) ok = false; return ok && m.actif === 'Oui'; }).length;
+    return S.ref.filter(m => { let ok = !!p.tous || dans(p.codes, m.code) || dans(p.pays, m.pays) || dans(p.groupes, m.groupe) || dans(p.ar, m.ar) || dans(p.directeursPays, m.directeurPays) || dans(p.animateursTerrain, m.animateur); if (Array.isArray(p.types) && p.types.length && !dans(p.types, m.type) && !dans(p.codes, m.code)) ok = false; if (dans(p.exclurePays, m.pays) || dans(p.exclureCodes, m.code)) ok = false; return ok && m.actif === 'Oui'; });
   }
+  function nbMagasins(p) { return magasinsDuPerim(p).length; }
   function cases(id, valeurs, cochees) { $(id).innerHTML = valeurs.map(v => `<label><input type="checkbox" value="${esc(v)}"${cochees.includes(v) ? ' checked' : ''}> ${esc(v)}</label>`).join(''); }
   const coches = id => [...document.querySelectorAll(id + ' input:checked')].map(i => i.value);
   function lirePerimForm() {
     const t = [...document.querySelectorAll('.ac-type:checked')].map(c => c.value);
     const types = t.length === 1 ? t : undefined; // les deux cochés = pas de restriction
     if ($('#ac-tous').checked) return { tous: true, types, exclureCodes: listeCodes($('#ac-exclure-codes').value) };
-    return { pays: coches('#ac-pays'), ar: coches('#ac-ar'), directeursPays: coches('#ac-dp'), groupes: coches('#ac-groupes'), codes: listeCodes($('#ac-codes').value), types, exclureCodes: listeCodes($('#ac-exclure-codes').value) };
+    return { pays: coches('#ac-pays'), ar: coches('#ac-ar'), animateursTerrain: coches('#ac-at'), directeursPays: coches('#ac-dp'), groupes: coches('#ac-groupes'), codes: listeCodes($('#ac-codes').value), types, exclureCodes: listeCodes($('#ac-exclure-codes').value) };
   }
   function majApercu() {
     if (!document.querySelectorAll('.ac-type:checked').length) { $('#ac-apercu').textContent = 'Cochez au moins un type de magasins'; return; }
@@ -1789,11 +1791,55 @@
     $('#ac-tous').checked = !!p.tous;
     cases('#ac-pays', uniq('pays'), p.pays || []);
     document.querySelectorAll('.ac-type').forEach(c => c.checked = !(p.types && p.types.length) || p.types.includes(c.value));
-    cases('#ac-ar', uniq('ar'), p.ar || []); cases('#ac-dp', uniq('directeurPays'), p.directeursPays || []); if (!uniq('directeurPays').length) $('#ac-dp').innerHTML = '<span class="muted">Aucun directeur pays dans le référentiel (colonne « Directeur pays »)</span>'; cases('#ac-groupes', uniq('groupe').filter(g => !/^optical center$/i.test(g)), p.groupes || []);
+    cases('#ac-ar', uniq('ar'), p.ar || []); cases('#ac-at', uniq('animateur'), p.animateursTerrain || []); cases('#ac-dp', uniq('directeurPays'), p.directeursPays || []); if (!uniq('directeurPays').length) $('#ac-dp').innerHTML = '<span class="muted">Aucun directeur pays dans le référentiel (colonne « Directeur pays »)</span>'; cases('#ac-groupes', uniq('groupe').filter(g => !/^optical center$/i.test(g)), p.groupes || []);
     $('#ac-codes').value = (p.codes || []).join(', '); $('#ac-exclure-codes').value = (p.exclureCodes || []).join(', ');
     document.querySelectorAll('.ac-ecran').forEach(c => c.checked = !u.ecrans || u.ecrans.includes(c.value));
     $('#ac-actif').checked = u.actif !== 0 && u.actif !== false; $('#ac-info').textContent = '';
     $('#acces-form').hidden = false; majApercu(); $('#acces-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  // 17/12/2026 : contrôle avant bascule — chaque animateur du référentiel (AR et animateur terrain) a-t-il un compte qui le couvre ?
+  // Mêmes magasins que les applis terrain (France : succursales + franchises « Applis terrain » + magasins avec animateur terrain).
+  AC.controle = [];
+  function afficherControle() {
+    const zone = $('#acces-controle'); if (!zone) return;
+    const oui = v => /^(oui|1|true|x)$/i.test(String(v || '').trim());
+    const actifs = S.ref.filter(m => m.actif === 'Oui' && m.nature !== 'Camion' && m.pays === 'FRANCE' && (m.type === 'Succursale' || oui(m.appliTerrain) || String(m.animateur || '').trim()));
+    const entrees = new Map();
+    const ajouter = (nom, cat, code, email) => {
+      nom = String(nom || '').trim(); if (!nom) return;
+      const cle = cat + '|' + norm(nom); if (!entrees.has(cle)) entrees.set(cle, { nom, cat, codes: new Set(), email: '' });
+      const e = entrees.get(cle); e.codes.add(String(code)); if (!e.email && email) e.email = String(email).trim().toLowerCase();
+    };
+    actifs.forEach(m => { ajouter(m.ar, 'animateur-reseau', m.code, m.arEmail); ajouter(m.animateur, 'animateur-terrain', m.code, m.animateurEmail); });
+    const dans = (l, v) => Array.isArray(l) && l.some(x => norm(x) === norm(v));
+    const lignes = [...entrees.values()].sort((a, b) => tri(a.nom, b.nom)).map(e => {
+      const cle = e.cat === 'animateur-reseau' ? 'ar' : 'animateursTerrain';
+      const cands = AC.liste.filter(u => (e.email && String(u.email).toLowerCase() === e.email) || norm(u.nom) === norm(e.nom) || dans((u.perimetre || {})[cle], e.nom));
+      const evalue = u => {
+        const p = u.perimetre || {}, pb = [];
+        if (!u.actif) pb.push('compte désactivé');
+        if (!dans(p[cle], e.nom)) pb.push('nom non coché dans « ' + (e.cat === 'animateur-reseau' ? 'Animateurs régionaux' : 'Animateurs terrain') + ' »');
+        const vus = new Set(magasinsDuPerim(p).map(m => String(m.code))); const manque = [...e.codes].filter(c => !vus.has(c)).length;
+        if (manque) pb.push(manque + ' magasin(s) non couvert(s)');
+        return { u, pb };
+      };
+      const meilleur = cands.map(evalue).sort((a, b) => a.pb.length - b.pb.length)[0];
+      return { e, meilleur, etat: !meilleur ? 'Aucun compte' : meilleur.pb.length ? 'À compléter' : 'OK' };
+    });
+    AC.controle = lignes;
+    const nbOk = lignes.filter(l => l.etat === 'OK').length;
+    $('#acces-controle-resume').textContent = `${nbOk} / ${lignes.length} animateurs prêts` + (nbOk < lignes.length ? ' — ' + (lignes.length - nbOk) + ' à traiter' : ' — tout est prêt');
+    const ordre = { 'Aucun compte': 0, 'À compléter': 1, 'OK': 2 };
+    zone.innerHTML = `<table><tr><th>Animateur</th><th>Rôle</th><th>Magasins</th><th>Compte</th><th>État</th><th></th></tr>` + lignes.map((l, i) => ({ l, i })).sort((a, b) => ordre[a.l.etat] - ordre[b.l.etat] || tri(a.l.e.nom, b.l.e.nom)).map(({ l, i }) => {
+      const couleur = l.etat === 'OK' ? 'color:#1a7f37' : l.etat === 'À compléter' ? 'color:#b25e00' : 'color:#c0392b';
+      return `<tr><td><b>${esc(l.e.nom)}</b></td><td>${l.e.cat === 'animateur-reseau' ? 'AR' : 'Animateur terrain'}</td><td>${l.e.codes.size}</td><td>${l.meilleur ? esc(l.meilleur.u.email) : '<span class="muted">' + esc(l.e.email || 'aucun e-mail dans le référentiel') + '</span>'}</td><td style="${couleur}"><b>${l.etat}</b>${l.meilleur && l.meilleur.pb.length ? '<br><span class="muted">' + esc(l.meilleur.pb.join(' · ')) + '</span>' : ''}</td><td>${l.etat === 'OK' ? '' : `<a href="#" data-ctl="${i}">${l.meilleur ? 'Compléter' : 'Créer le compte'}</a>`}</td></tr>`;
+    }).join('') + '</table>';
+    zone.querySelectorAll('a[data-ctl]').forEach(a => a.onclick = ev => {
+      ev.preventDefault(); const l = AC.controle[+a.dataset.ctl], cle = l.e.cat === 'animateur-reseau' ? 'ar' : 'animateursTerrain';
+      const base = l.meilleur ? l.meilleur.u : { email: l.e.email, nom: l.e.nom, ecrans: ['fiches', 'cockpits'], actif: 1, perimetre: {} };
+      const p = { ...(base.perimetre || {}) }; p.categorie = l.e.cat; p[cle] = [...new Set([...(p[cle] || []), l.e.nom])];
+      ouvrirForm({ ...base, actif: 1, perimetre: p });
+    });
   }
   AC.ouverts = new Set();
   function afficherAcces() {
@@ -1820,7 +1866,7 @@
   async function chargerAcces() {
     try {
       const r = await Store.api('/admin/utilisateurs'); AC.liste = (await r.json()).utilisateurs || [];
-      afficherAcces();
+      afficherAcces(); afficherControle();
       const j = await (await Store.api('/admin/connexions')).json();
       const lib = { ok: 'connecté', 'refus-zimbra': 'mot de passe refusé', 'non-autorise': 'sans accès' };
       $('#acces-journal').innerHTML = '<table><tr><th>Date</th><th>Adresse</th><th>Résultat</th></tr>' + (j.connexions || []).slice(0, 50).map(c => `<tr><td>${esc(new Date(c.le).toLocaleString('fr-FR'))}</td><td>${esc(c.email)}</td><td>${esc(lib[c.resultat] || c.resultat)}</td></tr>`).join('') + '</table>';
