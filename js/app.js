@@ -428,7 +428,7 @@
       const magasins = {};
       for (const code of Object.keys(photo.equipes)) {
         const n = ((photo.magasins[code] || {}).N) || {}, ref = (S.ref || []).find(x => String(x.code) === String(code));
-        const personnes = (photo.equipes[code] || []).map(p => ({ matricule: p.matricule, ca: (p.s && p.s.ca) || 0, nm: p.nm || (p.multi ? 2 : 1), entree: p.entree || null }));
+        const personnes = (photo.equipes[code] || []).map(p => ({ matricule: p.matricule, ca: (p.s && p.s.ca) || 0, nm: p.nm || (p.multi ? 2 : 1), entree: p.entree || null, famille: p.famille || null }));
         if (!personnes.length || !(n.CO > 0) || !(n.CN > 0)) continue;
         magasins[code] = { co: n.CO, cn: n.CN, obj: ref && String(ref.pays || '').toUpperCase() === 'FRANCE' ? 28 : 35, personnes };
       }
@@ -1009,6 +1009,36 @@
       if (ph) { ph.turnover = Turnover.calculer({ annee: a, mois: m, reprise: conf }); await Store.ecrireJSON(`donnees/${k}/photo.json`, ph); CK.cle = null; if (typeof A !== 'undefined' && A.photos) A.photos = {}; if (S.photo && S.photo.annee === a && S.photo.mois === m) S.photo = ph; }
       $('#to-info').textContent = `Reprise ${a} enregistrée à fin ${MOIS[m - 1]} : ${x.departs} ÷ (${x.effectifDebut} + ${x.embauches}) = ${(Turnover.taux(x) * 100).toFixed(1).replace('.', ',')} %. Les mois suivants se calculent tout seuls avec l’export RH.`;
     };
+    // 17/12/2026 : primes du mois (renta salariale individuelle). Lecture dans le navigateur ; seuls { matricule: prime } et { code: prime manager } partent au serveur.
+    $('#btn-primes-import').onclick = async () => {
+      const k = $('#s-maj-mois').value || `${$('#imp-annee').value}-${pad(+$('#imp-mois').value)}`, info = $('#primes-info');
+      const fs = [...($('#primes-fichiers').files || [])]; if (!fs.length) { info.textContent = 'Choisis les fichiers de primes.'; return; }
+      const nn = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const primes = {}, managers = {}; let vuP = false, vuM = false, sansMat = 0, nbSansMat = 0;
+      try {
+        info.textContent = 'Lecture…';
+        for (const f of fs) {
+          const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+          const sp = wb.SheetNames.find(n => nn(n) === 'feuil2'), sm = wb.SheetNames.find(n => nn(n) === 'primes managers');
+          if (sp) {
+            const R = XLSX.utils.sheet_to_json(wb.Sheets[sp], { header: 1, defval: null }), H = (R[0] || []).map(nn), im = H.indexOf('matricule'), ip = H.indexOf('prime a verser');
+            if (im < 0 || ip < 0) throw new Error(`« ${f.name} » : colonnes « Matricule » et « Prime à verser » introuvables`);
+            for (const r of R.slice(1)) { const m = String(r[im] == null ? '' : r[im]).trim().replace(/\.0+$/, '').replace(/^0+(?=\d)/, ''); const v = +r[ip]; if (/^\d+$/.test(m) && isFinite(v) && v) primes[m] = Math.round(((primes[m] || 0) + v) * 100) / 100; else if (isFinite(v) && v) { sansMat += v; nbSansMat++; } }
+            vuP = true;
+          } else if (sm) {
+            const R = XLSX.utils.sheet_to_json(wb.Sheets[sm], { header: 1, defval: null }); let h = R.findIndex(r => (r || []).some(c => nn(c) === 'code site'));
+            if (h < 0) throw new Error(`« ${f.name} » : colonne « Code Site » introuvable`);
+            const H = R[h].map(nn), ic = H.indexOf('code site'), ip = H.indexOf('prime');
+            for (const r of R.slice(h + 1)) { const c = String(r[ic] == null ? '' : r[ic]).trim().replace(/^0+(?=\d)/, ''), v = +r[ip]; if (c && isFinite(v) && v) managers[c] = Math.round(((managers[c] || 0) + v) * 100) / 100; }
+            vuM = true;
+          } else throw new Error(`« ${f.name} » : feuille « Feuil2 » (primes) ou « Primes Managers » introuvable`);
+        }
+        if (!vuP) throw new Error('le fichier « Primes Étiquettes » est nécessaire (les primes des vendeurs)');
+        const r = await Store.api('/renta-individuelle/primes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mois: k, primes, managers }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok || !d.ok) throw new Error(d.erreur || 'erreur du serveur');
+        info.textContent = `${k} : primes de ${d.nbPersonnes} personnes (${d.totalPrimes.toLocaleString('fr-FR')} €)${vuM ? ` et de ${d.nbManagers} managers (${d.totalManagers.toLocaleString('fr-FR')} €)` : ' ; fichier managers absent'}.${nbSansMat ? ` Ignoré : ${nbSansMat} lignes sans matricule (${Math.round(sansMat).toLocaleString('fr-FR')} €).` : ''} Clique sur « Recalculer les pastilles ».`;
+      } catch (e) { info.textContent = 'Erreur : ' + (e.message || e); }
+    };
     // 17/12/2026 : pastilles de renta salariale individuelle d'un mois DÉJÀ enregistré (sans réimporter de fichier)
     $('#btn-ri-maj').onclick = async () => {
       const k = $('#s-maj-mois').value || `${$('#imp-annee').value}-${pad(+$('#imp-mois').value)}`, info = $('#ri-maj-info');
@@ -1019,7 +1049,7 @@
         if (!ri) { info.textContent = 'Non calculé : connecte-toi en administrateur (mode Cloudflare).'; return; }
         if (!ri.ok) { info.textContent = 'Non calculé : ' + ri.erreur + '.'; return; }
         await Store.ecrireJSON(`donnees/${k}/photo.json`, ph); CK.cle = null; if (typeof A !== 'undefined' && A.photos) A.photos = {}; if (S.photo && S.photo.annee === ph.annee && S.photo.mois === ph.mois) S.photo = ph;
-        info.textContent = `${k} : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire (${ri.nbSalaires} salaires connus). Rouvre la fiche d'un magasin.`;
+        info.textContent = `${k} : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire (${ri.nbSalaires} salaires connus). Primes : ${ri.moisPrimes} mois importé(s)${ri.moisPrimes ? '' : ' (salaire seul)'} · absences : ${ri.moisAgenda} mois d'agenda RH (types non payés : ${(ri.absencesPrises || []).join(', ')}). Rouvre la fiche d'un magasin.`;
       } catch (e) { info.textContent = 'Erreur : ' + (e.message || e); }
     };
     $('#btn-s-maj').onclick = async () => {
