@@ -193,6 +193,14 @@ main{max-width:1240px;margin:0 auto;padding:24px 28px 10px}
 .fiche table.equipe thead tr:first-child th:first-child,.fiche table.equipe thead tr:last-child th:first-child{width:118px}
 .fiche table.equipe tbody th{text-align:left;font-weight:400;padding-left:6px}
 .fiche table.equipe tbody th b{display:block;font-weight:700;font-size:8.5px;overflow:hidden;text-overflow:ellipsis}
+/* Renta salariale individuelle (17/12/2026) : pastille de couleur seulement ; le % s'affiche au survol pour l'administrateur et les animateurs réseau */
+.fiche i.ri{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:middle;position:relative;top:-0.5px}
+.fiche i.ri-v{background:#2E9E5B}.fiche i.ri-o{background:#F08C00}.fiche i.ri-r{background:#D6372F}.fiche i.ri-g{background:#B8BCC4}
+.fiche i.ri[data-pct]{cursor:help}
+.fiche .ri-leg{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:3px;font-size:6.6px;color:var(--g)}
+.fiche .ri-leg i.ri{width:6px;height:6px;margin-right:2px}
+.ri-bulle{position:fixed;z-index:9999;background:#2B2B2B;color:#fff;font:600 12px Montserrat,Arial,sans-serif;padding:5px 9px;border-radius:6px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+@media print{.ri-bulle{display:none}}
 .fiche table.equipe tbody th small{display:block;font-size:6.8px;color:var(--g);overflow:hidden;text-overflow:ellipsis}
 .fiche table.equipe tbody tr{border-top:1px solid var(--trait)}
 .fiche table.equipe tbody tr:nth-child(odd){background:#FDF8F7}
