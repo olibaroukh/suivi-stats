@@ -114,7 +114,7 @@ function codesAutorises(perimetre, referentiel) {
   const dans = (liste, v) => Array.isArray(liste) && liste.some(x => norm(x) === norm(v));
   for (const m of referentiel || []) {
     const c = String(m.code);
-    let ok = !!p.tous || dans(p.codes, c) || dans(p.pays, m.pays) || dans(p.groupes, m.groupe) || dans(p.ar, m.ar) || dans(p.directeursPays, m.directeurPays) || dans(p.natures, m.nature);
+    let ok = !!p.tous || dans(p.codes, c) || dans(p.pays, m.pays) || dans(p.groupes, m.groupe) || dans(p.ar, m.ar) || dans(p.directeursPays, m.directeurPays) || dans(p.animateursTerrain, m.animateur) || dans(p.natures, m.nature);
     if (Array.isArray(p.types) && p.types.length && !dans(p.types, m.type) && !dans(p.codes, c)) ok = false;
     if (dans(p.exclurePays, m.pays) || dans(p.exclureCodes, c)) ok = false;
     if (ok) { ens.add(c); ens.add(c + 'A'); }
@@ -876,6 +876,21 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     actifs.forEach(r => { if (String(r.directeurPaysEmail || '').trim().toLowerCase() === e) { codes.add(String(r.code)); nom = nom || r.directeurPays || null; } });
     const liste = [...codes].filter(c => !/A$/.test(c) && terrain.has(c));
     return liste.length ? { nom: nom || e, codes: liste } : null;
+  }
+  // 17/12/2026 : compte d'un animateur (AR ou animateur terrain) dans Réglages › Accès des équipes — sert à la connexion de
+  // zimbra-relay : l'animateur est reconnu par son COMPTE (catégorie + noms cochés dans son périmètre), plus par son nom.
+  // Renvoie { nom, categorie, ar: [noms], animateursTerrain: [noms] } ou null (aucun compte actif).
+  async compteTerrain(email) {
+    await schema(this.env);
+    const e = String(email || '').trim().toLowerCase(); if (!e) return null;
+    const u = await this.env.DB.prepare('SELECT nom, role, perimetre, actif FROM utilisateurs WHERE lower(email) = ?').bind(e).first();
+    if (!u || u.actif === 0) return null;
+    let p = {}; try { p = JSON.parse(u.perimetre || '{}'); } catch (err) { p = {}; }
+    const plein = l => Array.isArray(l) && l.length;
+    const cats = ['direction', 'animateur-reseau', 'directeur-pays', 'animateur-terrain', 'franchise'];
+    const categorie = cats.includes(p.categorie) ? p.categorie
+      : p.tous ? 'direction' : plein(p.directeursPays) ? 'directeur-pays' : plein(p.ar) ? 'animateur-reseau' : plein(p.animateursTerrain) ? 'animateur-terrain' : plein(p.groupes) ? 'franchise' : plein(p.pays) ? 'direction' : '';
+    return { nom: u.nom || null, categorie, ar: plein(p.ar) ? p.ar.map(String) : [], animateursTerrain: plein(p.animateursTerrain) ? p.animateursTerrain.map(String) : [] };
   }
   async referentielTerrain() {
     await schema(this.env);
