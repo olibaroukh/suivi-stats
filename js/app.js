@@ -1738,6 +1738,18 @@
   // ---------- Accès des équipes (administrateurs, mode Cloudflare) ----------
   const AC = { liste: [] };
   const listeCodes = s => String(s || '').split(/[,;\s]+/).map(x => x.trim().replace(/^0+/, '')).filter(Boolean);
+  // 17/12/2026 : catégories pour ranger la liste (enregistrées dans le périmètre : perimetre.categorie)
+  const CATEGORIES = [['direction', 'Direction (dont directeurs de pôle)'], ['animateur-reseau', 'Animateurs réseaux'], ['directeur-pays', 'Directeurs pays'], ['animateur-terrain', 'Animateurs terrain'], ['franchise', 'Franchisés']];
+  const LIB_CAT = Object.fromEntries(CATEGORIES.concat([['', 'À classer']]));
+  // Catégorie choisie ; à défaut, déduite du périmètre (classement automatique, à confirmer en ouvrant le compte)
+  function categorieDe(u) {
+    const p = (u && u.perimetre) || {};
+    if (CATEGORIES.some(c => c[0] === p.categorie)) return { cle: p.categorie, auto: false };
+    const plein = l => Array.isArray(l) && l.length;
+    const cle = p.tous ? 'direction' : plein(p.directeursPays) ? 'directeur-pays' : plein(p.ar) ? 'animateur-reseau' : plein(p.groupes) ? 'franchise' : plein(p.pays) ? 'direction' : '';
+    return { cle, auto: true };
+  }
+  const tri = (a, b) => String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' });
   const libTypes = p => (p.types && p.types.length === 1) ? (p.types[0] === 'Franchise' ? 'Franchises uniquement' : 'Succursales uniquement') : '';
   function resumePerim(p) {
     p = p || {};
@@ -1773,6 +1785,7 @@
     u = u || { email: '', nom: '', perimetre: {}, ecrans: ['fiches', 'cockpits'], actif: 1 };
     const p = u.perimetre || {}, uniq = k => [...new Set(S.ref.map(m => m[k]).filter(Boolean))].sort((x, y) => x.localeCompare(y));
     $('#ac-email').value = u.email; $('#ac-email').disabled = !!u.email; $('#ac-nom').value = u.nom || '';
+    const cat = categorieDe(u).cle; $('#ac-categorie').innerHTML = '<option value="">— à choisir —</option>' + CATEGORIES.map(c => `<option value="${c[0]}"${c[0] === cat ? ' selected' : ''}>${esc(c[1])}</option>`).join('');
     $('#ac-tous').checked = !!p.tous;
     cases('#ac-pays', uniq('pays'), p.pays || []);
     document.querySelectorAll('.ac-type').forEach(c => c.checked = !(p.types && p.types.length) || p.types.includes(c.value));
@@ -1782,11 +1795,32 @@
     $('#ac-actif').checked = u.actif !== 0 && u.actif !== false; $('#ac-info').textContent = '';
     $('#acces-form').hidden = false; majApercu(); $('#acces-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+  AC.ouverts = new Set();
+  function afficherAcces() {
+    const q = norm($('#acces-filtre').value), zone = $('#acces-liste');
+    if (!AC.liste.length) { zone.innerHTML = '<p class="muted">Aucun compte pour l’instant (en dehors des administrateurs).</p>'; return; }
+    const groupes = {};
+    AC.liste.forEach((u, i) => {
+      const c = categorieDe(u);
+      if (q && !norm([u.nom, u.email, resumePerim(u.perimetre), LIB_CAT[c.cle]].join(' ')).includes(q)) return;
+      (groupes[c.cle] = groupes[c.cle] || []).push({ u, i, auto: c.auto });
+    });
+    const ordre = [''].concat(CATEGORIES.map(c => c[0]));
+    const html = ordre.filter(k => groupes[k] && groupes[k].length).map(k => {
+      const l = groupes[k].sort((a, b) => ((b.u.actif ? 1 : 0) - (a.u.actif ? 1 : 0)) || tri(a.u.nom || a.u.email, b.u.nom || b.u.email));
+      const ouvert = q ? true : AC.ouverts.has(k);
+      const nbInactifs = l.filter(x => !x.u.actif).length;
+      return `<details data-cat="${esc(k)}"${ouvert ? ' open' : ''} style="margin-bottom:6px"><summary style="cursor:pointer;padding:6px 0"><b>${esc(LIB_CAT[k])}</b> <span class="muted">(${l.length}${nbInactifs ? ', dont ' + nbInactifs + ' désactivé' + (nbInactifs > 1 ? 's' : '') : ''})</span></summary>`
+        + `<table><tr><th>Personne</th><th>Périmètre</th><th>Écrans</th><th></th></tr>` + l.map(({ u, i, auto }) => `<tr class="${u.actif ? '' : 'inactif'}"><td><b>${esc(u.nom || '')}</b><br>${esc(u.email)}</td><td>${esc(resumePerim(u.perimetre))}<br><span class="muted">${nbMagasins(u.perimetre || {})} magasin(s)${auto && k ? ' · catégorie déduite, à confirmer' : ''}</span></td><td>${esc((u.ecrans || ['fiches', 'cockpits']).join(', '))}</td><td><a href="#" data-i="${i}">Modifier</a></td></tr>`).join('') + '</table></details>';
+    }).join('');
+    zone.innerHTML = html || '<p class="muted">Aucune personne ne correspond à la recherche.</p>';
+    zone.querySelectorAll('details').forEach(d => d.ontoggle = () => { if (!$('#acces-filtre').value.trim()) { d.open ? AC.ouverts.add(d.dataset.cat) : AC.ouverts.delete(d.dataset.cat); } });
+    zone.querySelectorAll('a[data-i]').forEach(l => l.onclick = e => { e.preventDefault(); ouvrirForm(AC.liste[+l.dataset.i]); });
+  }
   async function chargerAcces() {
     try {
       const r = await Store.api('/admin/utilisateurs'); AC.liste = (await r.json()).utilisateurs || [];
-      $('#acces-liste').innerHTML = AC.liste.length ? `<table><tr><th>Personne</th><th>Périmètre</th><th>Écrans</th><th></th></tr>` + AC.liste.map((u, i) => `<tr class="${u.actif ? '' : 'inactif'}"><td><b>${esc(u.nom || '')}</b><br>${esc(u.email)}</td><td>${esc(resumePerim(u.perimetre))}<br><span class="muted">${nbMagasins(u.perimetre || {})} magasin(s)</span></td><td>${esc((u.ecrans || ['fiches', 'cockpits']).join(', '))}</td><td><a href="#" data-i="${i}">Modifier</a></td></tr>`).join('') + '</table>' : '<p class="muted">Aucun compte pour l’instant (en dehors des administrateurs).</p>';
-      document.querySelectorAll('#acces-liste a[data-i]').forEach(l => l.onclick = e => { e.preventDefault(); ouvrirForm(AC.liste[+l.dataset.i]); });
+      afficherAcces();
       const j = await (await Store.api('/admin/connexions')).json();
       const lib = { ok: 'connecté', 'refus-zimbra': 'mot de passe refusé', 'non-autorise': 'sans accès' };
       $('#acces-journal').innerHTML = '<table><tr><th>Date</th><th>Adresse</th><th>Résultat</th></tr>' + (j.connexions || []).slice(0, 50).map(c => `<tr><td>${esc(new Date(c.le).toLocaleString('fr-FR'))}</td><td>${esc(c.email)}</td><td>${esc(lib[c.resultat] || c.resultat)}</td></tr>`).join('') + '</table>';
@@ -1794,13 +1828,16 @@
   }
   function brancherAcces() {
     $('#btn-acces-nouveau').onclick = () => ouvrirForm();
+    $('#acces-filtre').oninput = afficherAcces;
     $('#btn-acces-annuler').onclick = () => { $('#acces-form').hidden = true; };
     $('#acces-form').oninput = majApercu; $('#acces-form').onchange = majApercu;
     $('#btn-acces-enregistrer').onclick = async () => {
       const email = $('#ac-email').value.trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#ac-info').textContent = 'Adresse e-mail invalide'; return; }
+      const categorie = $('#ac-categorie').value; if (!categorie) { $('#ac-info').textContent = 'Choisissez une catégorie'; return; }
       const perimetre = lirePerimForm(), ecrans = [...document.querySelectorAll('.ac-ecran:checked')].map(c => c.value);
       if (!ecrans.length) { $('#ac-info').textContent = 'Cochez au moins un écran'; return; }
+      perimetre.categorie = categorie;
       if (!perimetre.tous && !nbMagasins(perimetre)) { $('#ac-info').textContent = 'Ce périmètre ne contient aucun magasin'; return; }
       $('#ac-info').textContent = 'Enregistrement…';
       const r = await Store.api('/admin/utilisateurs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, nom: $('#ac-nom').value.trim(), role: 'lecteur', perimetre, ecrans, actif: $('#ac-actif').checked }) });
