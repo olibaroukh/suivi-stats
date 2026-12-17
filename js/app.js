@@ -420,15 +420,52 @@
       $('#carte-rapport').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } finally { $('#btn-boucler').disabled = false; }
   }
+  // 17/12/2026 : renta salariale individuelle. Le serveur croise les salaires (tableau de janvier, jamais transmis ici) avec le coût salaires
+  // et le CA du magasin ; il ne renvoie QUE des couleurs (v / o / r / g). Le pourcentage reste sur le serveur (survol : administrateur et animateurs réseau).
+  async function rentaIndividuelle(photo) {
+    try {
+      if (!Store.cloud() || !Store.estAdmin() || !photo.equipes) return null;
+      const magasins = {};
+      for (const code of Object.keys(photo.equipes)) {
+        const n = ((photo.magasins[code] || {}).N) || {}, ref = (S.ref || []).find(x => String(x.code) === String(code));
+        const personnes = (photo.equipes[code] || []).map(p => ({ matricule: p.matricule, ca: (p.s && p.s.ca) || 0, nm: p.nm || (p.multi ? 2 : 1), entree: p.entree || null }));
+        if (!personnes.length || !(n.CO > 0) || !(n.CN > 0)) continue;
+        magasins[code] = { co: n.CO, cn: n.CN, obj: ref && String(ref.pays || '').toUpperCase() === 'FRANCE' ? 28 : 35, personnes };
+      }
+      const r = await Store.api('/renta-individuelle/calcul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ annee: photo.annee, mois: photo.mois, magasins }) });
+      const d = await r.json().catch(() => ({}));
+      // Pas de salaires (ou serveur pas à jour) : on retire d'éventuelles pastilles d'une ancienne photo, sans bloquer l'enregistrement
+      for (const code of Object.keys(photo.equipes)) for (const p of photo.equipes[code]) { delete p.ri; if (d.ok && d.bandes && d.bandes[code] && d.bandes[code][p.matricule]) p.ri = d.bandes[code][p.matricule]; }
+      return d.ok ? d : { ok: false, erreur: d.erreur || 'erreur du serveur' };
+    } catch (e) { console.warn(e); return null; }
+  }
+  // Pourcentage au survol (ou au toucher) : demandé au serveur, qui ne le remet qu'à l'administrateur et aux animateurs réseau du périmètre
+  async function pctRentaFiche(m) {
+    try {
+      const pr = Store.profil(), droit = Store.cloud() && (Store.estAdmin() || (pr && pr.perimetre && pr.perimetre.categorie === 'animateur-reseau'));
+      const hote = $('#apercu'); if (!droit || !hote || !hote.querySelector('i.ri[data-mat]')) return;
+      const r = await Store.api('/renta-individuelle?mois=' + S.photo.annee + '-' + pad(S.photo.mois) + '&code=' + encodeURIComponent(m.code));
+      const d = await r.json().catch(() => ({})); if (!r.ok || !d.droit) return;
+      hote.querySelectorAll('i.ri[data-mat]').forEach(e => { const v = d.pct[e.dataset.mat]; if (v != null) e.dataset.pct = '≈ ' + String(Math.round(v * 10) / 10).replace('.', ',') + ' %'; });
+      if (!hote._riBulle) {
+        hote._riBulle = true; let bulle = null;
+        const fermer = () => { if (bulle) { bulle.remove(); bulle = null; } };
+        const ouvrir = e => { const i = e.target.closest && e.target.closest('i.ri[data-pct]'); if (!i) return fermer(); fermer(); const b = i.getBoundingClientRect(); bulle = document.createElement('div'); bulle.className = 'ri-bulle'; bulle.textContent = i.dataset.pct; document.body.appendChild(bulle); bulle.style.left = Math.max(4, b.left - 4) + 'px'; bulle.style.top = (b.top - 32) + 'px'; };
+        hote.addEventListener('mouseover', ouvrir); hote.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('i.ri')) fermer(); }); hote.addEventListener('click', ouvrir);
+      }
+    } catch (e) { console.warn(e); }
+  }
   async function enregistrer() {
     const { photo, etatAnnee } = S.resultat; const k = `${photo.annee}-${pad(photo.mois)}`;
     $('#calc-info').textContent = 'Enregistrement…';
+    const ri = await rentaIndividuelle(photo); // pastilles de renta salariale individuelle (couleur seulement dans la photo)
     await Store.ecrireJSON(`donnees/${k}/photo.json`, photo);
     A.photos = {}; CK.cle = null; S.series = null; // les cockpits relisent la photo qui vient d'être enregistrée
     await Store.ecrireJSON(`donnees/${photo.annee}/etat.json`, etatAnnee);
     for (const f of S.fichiers) await Store.ecrire(`donnees/${k}/imports/${f.name.replace(/^[0-9a-f]{8}-/, '')}`, f);
     for (const p of ['lyleoo', 'site']) { const v = $('#paste-' + p).value; if (v.trim()) await Store.ecrire(`donnees/${k}/imports/copier-coller-${p}.txt`, v); }
     $('#calc-info').textContent = `Photo de ${MOIS[photo.mois - 1]} ${photo.annee} enregistrée.`; $('#btn-enregistrer').disabled = true;
+    if (ri) $('#calc-info').textContent += ri.ok ? ` Renta salariale individuelle : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire.` : ` Pastilles de renta salariale individuelle non calculées (${ri.erreur}).`;
     // 07/11/2026 : PDF de la diffusion mensuelle préparés pour le mois précédent (envoi automatique par le serveur le 2)
     if (Store.cloud() && Store.estAdmin()) { const now = new Date(), dp = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       if (k === `${dp.getFullYear()}-${pad(dp.getMonth() + 1)}`) { S.moisDispo = [...new Set([k, ...(S.moisDispo || [])])].sort().reverse();
@@ -524,6 +561,7 @@
     const tel = window.innerWidth <= 820;
     $('#apercu').innerHTML = langues(m).map(l => Fiche.rendre(S.photo, m, S.objectifs, S.trad, { langue: l, serie, challenges: S.chal, taux: S.tauxCh, format: formatFiche() })).join('');
     ajuster($('#apercu'), true); adapterEchelle();
+    pctRentaFiche(m);
     // 06/11/2026 : sur téléphone, la police (Montserrat) arrive souvent après le premier calcul et rallonge la page →
     // bas de page coupé. On recale une fois les polices chargées.
     const hote = $('#apercu');

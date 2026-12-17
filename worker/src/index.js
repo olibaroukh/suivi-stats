@@ -18,6 +18,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { routesSeminaire, compteSeminaire } from './seminaire.js';
 import { routesRestesDus, compteRestesDus } from './restesdus.js';
+import { calculer as calculerRentaIndiv } from './rentaindiv.js';
 
 const ZIMBRA_SOAP_URL = 'https://zimbra.oc-pratique.com/service/soap';
 const ORIGINES = ['https://olibaroukh.github.io'];
@@ -86,6 +87,8 @@ async function schema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS releve_journal (le INTEGER, par TEXT, statut TEXT, detail TEXT)`),
     // 07/11/2026 : diffusion mensuelle des PDF par mail
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS diffusion_envois (mois TEXT, email TEXT, le INTEGER, statut TEXT, PRIMARY KEY (mois, email))`),
+    // 17/12/2026 : renta salariale individuelle (pourcentage estimé par collaborateur ; la fiche ne garde que la couleur)
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS renta_indiv (mois TEXT NOT NULL, code TEXT NOT NULL, matricule TEXT NOT NULL, pct REAL, PRIMARY KEY (mois, code, matricule))`),
   ]);
   schemaPret = true;
 }
@@ -586,6 +589,22 @@ async function routes(request, env) {
     try { return json(await env.RELAIS.anomalieVue(b.cle, email), 200, h); } catch (e) { return erreur('zimbra-relay : ' + e.message, 502, h); }
   }
 
+  // 17/12/2026 : pourcentage de renta salariale individuelle. Servi à l'administrateur et aux animateurs réseau, pour les magasins de leur périmètre ;
+  // tous les autres comptes ne voient que la couleur (dans la photo). Placé avant la barrière « administrateur » ci-dessous.
+  if (chemin === '/renta-individuelle' && request.method === 'GET') {
+    const m = url.searchParams.get('mois') || '', code = String(url.searchParams.get('code') || '');
+    if (!/^\d{4}-\d{2}$/.test(m) || !code) return erreur('Paramètres mois (AAAA-MM) et code requis', 400, h);
+    const animateurReseau = p.perimetre && p.perimetre.categorie === 'animateur-reseau';
+    if (!admin && !animateurReseau) return json({ ok: true, pct: {}, droit: false }, 200, h);
+    if (!admin && !p.perimetre.tous) {
+      const ref = await lireJSON(env, 'config/referentiel.json');
+      if (!codesAutorises(p.perimetre, ref).has(code)) return erreur('Magasin hors de votre périmètre', 403, h);
+    }
+    const { results } = await env.DB.prepare('SELECT matricule, pct FROM renta_indiv WHERE mois = ? AND code = ?').bind(m, code).all();
+    const pct = {}; (results || []).forEach(r => { pct[r.matricule] = r.pct; });
+    return json({ ok: true, pct, droit: true }, 200, h);
+  }
+
   if (!admin) return erreur('Réservé aux administrateurs', 403, h);
 
   // Fichiers bruts (administrateurs) : même logique que le dossier Dropbox
@@ -710,6 +729,26 @@ async function routes(request, env) {
     if (!/^\d{4}-\d{2}$/.test(m)) return erreur('Paramètre mois (AAAA-MM) requis', 400, h);
     if (typeof env.RELAIS.rhAbsenteisme !== 'function') return erreur('zimbra-relay pas encore à jour (absentéisme)', 502, h);
     try { return json({ ok: true, ...(await env.RELAIS.rhAbsenteisme(m)) }, 200, h); } catch (e) { return erreur('zimbra-relay : ' + e.message, 502, h); }
+  }
+
+  // 17/12/2026 : renta salariale individuelle. Calcul à l'enregistrement du mois (administrateur) : la réponse ne contient QUE des couleurs
+  // (v / o / r / g) ; le pourcentage reste ici (table renta_indiv).
+  if (chemin === '/renta-individuelle/calcul' && request.method === 'POST') {
+    if (!env.RELAIS || typeof env.RELAIS.salairesRenta !== 'function') return json({ ok: false, erreur: 'zimbra-relay pas encore à jour (salaires)' }, 200, h);
+    const b = await request.json().catch(() => ({}));
+    const annee = +b.annee, mois = +b.mois;
+    if (!(annee > 2000) || !(mois >= 1 && mois <= 12) || !b.magasins || typeof b.magasins !== 'object') return erreur('Paramètres annee, mois et magasins requis', 400, h);
+    let sal; try { sal = await env.RELAIS.salairesRenta(); } catch (e) { return json({ ok: false, erreur: 'zimbra-relay : ' + e.message }, 200, h); }
+    if (!sal || !sal.ok || !Object.keys(sal.salaires || {}).length) return json({ ok: false, erreur: 'aucun salaire importé (tableau de janvier de l’entretien annuel)' }, 200, h);
+    const conf = await lireJSON(env, 'config/renta-ignores.json');
+    const r = calculerRentaIndiv({ annee, mois, magasins: b.magasins, salaires: sal.salaires, ignores: conf && conf.matricules });
+    const cle = `${annee}-${String(mois).padStart(2, '0')}`;
+    const lignes = [];
+    for (const c of Object.keys(r.pct)) for (const m of Object.keys(r.pct[c])) lignes.push(env.DB.prepare('INSERT OR REPLACE INTO renta_indiv (mois, code, matricule, pct) VALUES (?, ?, ?, ?)').bind(cle, String(c), String(m), r.pct[c][m]));
+    await env.DB.prepare('DELETE FROM renta_indiv WHERE mois = ?').bind(cle).run();
+    for (let i = 0; i < lignes.length; i += 80) await env.DB.batch(lignes.slice(i, i + 80));
+    const nb = { v: 0, o: 0, r: 0, g: 0 }; Object.values(r.bandes).forEach(x => Object.values(x).forEach(c => { nb[c]++; }));
+    return json({ ok: true, bandes: r.bandes, nb, nbSalaires: Object.keys(sal.salaires).length }, 200, h);
   }
 
   // Cumul annuel des points Kaizen par magasin (zimbra-relay), pour le Magasin d'Excellence

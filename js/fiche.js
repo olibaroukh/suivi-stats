@@ -101,7 +101,7 @@
     const toutes = liste.filter(actif).map(p => {
       const s = p.s, f = x => x == null ? null : x / 100;
       return {
-        nom: (p.prenom || '') + ' ' + (p.nom || '').charAt(0) + '.', poste: p.poste, famille: p.famille, multi: p.multi,
+        nom: (p.prenom || '') + ' ' + (p.nom || '').charAt(0) + '.', poste: p.poste, famille: p.famille, multi: p.multi, ri: p.ri || null, mat: p.matricule,
         anc: p.entree ? Math.max(0, (fin - new Date(p.entree)) / (365.25 * 864e5)) : null,
         obj: s.obj || null, ca: s.ca,
         posit: s.obj ? s.ca / (s.obj * m / 12) : null,
@@ -114,7 +114,7 @@
       };
     });
     const lignes = toutes.filter(l => l.famille !== 'audio'), lignesAudio = toutes.filter(l => l.famille === 'audio');
-    const autres = liste.filter(p => !actif(p)).map(p => `${p.prenom || ''} ${(p.nom || '').charAt(0)}. (${p.poste})`);
+    const autres = liste.filter(p => !actif(p)).map(p => ({ t: `${p.prenom || ''} ${(p.nom || '').charAt(0)}. (${p.poste})`, ri: p.ri || null, mat: p.matricule }));
     const part = p => p.part != null ? p.part : 1;
     const effOpt = liste.filter(p => p.famille !== 'audio').reduce((a, p) => a + part(p), 0), effAud = liste.filter(p => p.famille === 'audio').reduce((a, p) => a + part(p), 0);
     return {
@@ -314,7 +314,11 @@
         <ol>${lignes.map(([l, crit, st]) => `<li class="${st.s}"><span class="ic">${st.s === 'ok' ? '✓' : st.s === 'ko' ? '✕' : '•'}</span><div><b>${esc(t(l))}</b><small>${esc(t(crit))}</small></div><em${Array.isArray(st.val) ? ' class="multi"' : ''}>${valCrit(st, false)}</em></li>`).join('')}</ol>
       </div>`;
 
+    // 17/12/2026 : renta salariale individuelle — seulement la couleur dans la fiche et le PDF ; le pourcentage est ajouté au survol dans l'appli (administrateur et animateurs réseau)
+    const RI_LIB = { v: 'dans l’objectif', o: 'à surveiller', r: 'au-dessus de l’objectif', g: 'salaire non renseigné' };
+    const pastille = (ri, mat) => ri ? `<i class="ri ri-${ri}" data-mat="${esc(String(mat))}" aria-label="${esc(t('Renta salariale individuelle'))} : ${esc(RI_LIB[ri] || '')}"></i>` : '';
     const posteCourt = p => ({ 'optométriste/contactologue': 'Opto/Contacto', 'opticien/vendeur': 'Opticien', 'audioprothésiste': 'Audioprothésiste', 'technicien audio': 'Tech. audio', 'monteur': 'Monteur', 'manager': 'Manager' }[String(p || '').toLowerCase()] || p);
+    const legendeRi = () => { const ob = mag.pays === 'FRANCE' ? 28 : 35; return `<div class="ri-leg"><span>${esc(t('Renta salariale individuelle'))}</span><span><i class="ri ri-v"></i>≤ ${ob} %</span><span><i class="ri ri-o"></i>${ob} – ${ob + 2} %</span><span><i class="ri ri-r"></i>≥ ${ob + 2} %</span><span><i class="ri ri-g"></i>${esc(t('salaire non renseigné'))}</span></div>`; };
     const blocEquipe = () => {
       const k = (v, ob, f, inv) => `<td class="${v == null || ob == null ? '' : (inv ? v <= ob : v >= ob) ? 'ok' : 'ko'}">${v == null ? '–' : f(v)}</td>`;
       const e0 = v => v == null ? '–' : nb(Math.round(v)), k1 = v => v == null ? '–' : nb(v / 1000, 0) + 'k';
@@ -329,17 +333,17 @@
         <tr class="grp"><th></th><th colspan="8">${esc(t('Pilotage Ca 2026').replace('2026', photo.annee))}</th><th colspan="7">${esc(t('Analyse Du Panier Moyen Optique'))}</th></tr>
         <tr><th></th>${(lang === 'fr' ? ['Obj. ' + photo.annee, 'Cumul CA', 'Posit.', 'Reste / mois', 'NdV', 'TC', 'Seuil perf.', 'Dépist.', '% SOP', '% PC', '€ PC', 'PM 1re paire', 'Panier', 'Transit.', succMdc ? '% MdC + Int.' : '% MdC']
           : [t('Objectif 2026').replace('2026', photo.annee), t('Cumul Ca'), 'Posit.', t('Ca / Mois Restant'), t('NdV'), t('Tx De C'), t('Seuil de Performance'), t('Dépistage'), t('% SOP'), '% PC', '€ PC', t('Pmoyen 1er Paire'), t('Panier Moyen'), t('Transition'), succMdc ? t('% MdC + Int.') : t('%MdC')]).map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>
-        ${eq.lignes.map(l => `<tr class="${l.famille}"><th><b>${esc(l.nom)}</b><small>${esc(posteCourt(l.poste))}${l.anc != null ? ' · ' + nb(l.anc, 0) + ' an' + (l.anc >= 1.5 ? 's' : '') : ''}${l.multi ? ' · multi-sites' : ''}</small></th>
+        ${eq.lignes.map(l => `<tr class="${l.famille}"><th><b>${pastille(l.ri, l.mat)}${esc(l.nom)}</b><small>${esc(posteCourt(l.poste))}${l.anc != null ? ' · ' + nb(l.anc, 0) + ' an' + (l.anc >= 1.5 ? 's' : '') : ''}${l.multi ? ' · multi-sites' : ''}</small></th>
           <td class="muted">${k1(l.obj)}</td><td class="fort">${k1(l.ca)}</td>${k(l.posit, 1, x => pc(x, 0))}<td>${l.restant == null ? '–' : l.restant <= 0 ? '<span class="ok">✓</span>' : e0(l.restant)}</td><td>${e0(l.ndv)}</td>${k(l.tc, c.o.tc, x => pc(x, 1))}${k(l.seuil, 1, x => pc(x, 0))}${k(l.depistage, c.o.depistage, x => pc(x, 0))}
           ${k(l.sop, c.o.sop, x => pc(x, 0))}${k(l.pcPct, c.o.pcPct, x => pc(x, 0))}${k(l.pcEur, c.o.pcEur, e0)}${k(l.pm1, c.o.pm1, e0)}${k(l.panier, c.o.panier, e0)}${k(l.transition, c.o.transition, x => pc(x, 0))}${k(l.mdc, c.o.mdc, x => pc(x, 0))}</tr>`).join('')}
         </tbody>${eq.lignesAudio.length ? `<tbody class="bloc-audio">
         <tr class="grp"><th></th><th colspan="4">${esc(t('Pilotage Ca 2026').replace('2026', photo.annee))}</th><th colspan="11">${esc(t('AUDIO'))}</th></tr>
         <tr class="tete"><th></th>${(lang === 'fr' ? ['Obj. ' + photo.annee, 'Cumul CA', 'Posit.', 'Reste / mois', 'Ventes', 'Prothèses', 'Panier', 'PM prothèse', 'TC audio', 'Réussite essai', '% Garantie', '% Ventes add.', '% Stéréo', 'Durée essai', '% Ouiezen']
           : [t('Objectif 2026').replace('2026', photo.annee), t('Cumul Ca'), 'Posit.', t('Ca / Mois Restant'), t('Nb de Ventes'), 'Prothèses', t('Panier Moyen'), t('P moyen Prothèse'), t('% TC audio'), 'Réussite essai', t('% Garantie'), t('% Ventes  Add'), t('% Stéréo'), t('Durée moyen d’essai'), t('% Ouiezen Premium')]).map(x => `<th>${esc(x)}</th>`).join('')}</tr>
-        ${eq.lignesAudio.map(l => { const a = l.audio || {}; return `<tr class="audio"><th><b>${esc(l.nom)}</b><small>${esc(posteCourt(l.poste))}${l.anc != null ? ' · ' + nb(l.anc, 0) + ' an' + (l.anc >= 1.5 ? 's' : '') : ''}${l.multi ? ' · multi-sites' : ''}</small></th>
+        ${eq.lignesAudio.map(l => { const a = l.audio || {}; return `<tr class="audio"><th><b>${pastille(l.ri, l.mat)}${esc(l.nom)}</b><small>${esc(posteCourt(l.poste))}${l.anc != null ? ' · ' + nb(l.anc, 0) + ' an' + (l.anc >= 1.5 ? 's' : '') : ''}${l.multi ? ' · multi-sites' : ''}</small></th>
           <td class="muted">${k1(l.obj)}</td><td class="fort">${k1(l.ca)}</td>${k(l.posit, 1, x => pc(x, 0))}<td>${l.restant == null ? '–' : l.restant <= 0 ? '<span class="ok">✓</span>' : e0(l.restant)}</td>
           <td>${e0(a.ventes)}</td><td>${e0(a.protheses)}</td><td>${e0(a.panier)}</td>${k(a.pmProthese, c.o.pmProthese, e0)}${k(a.tc, c.o.tcAudio, x => pc(x, 0))}<td>${a.reussite == null ? '–' : pc(a.reussite, 0)}</td>${k(a.garantie, c.o.garantieAudio, x => pc(x, 0))}${k(a.ventesAdd, c.o.ventesAdd, x => pc(x, 0))}<td>${a.stereo == null ? '–' : pc(a.stereo, 0)}</td>${k(a.duree, c.o.dureeEssai, x => nb(x, 0) + ' j')}${k(a.ouiezen, c.o.ouiezen, x => pc(x, 0))}</tr>`; }).join('')}
-        </tbody>` : ''}</table>${eq.autres.length ? `<div class="autres">Sans vente sur la période : ${eq.autres.map(x => esc(x.replace('Optométriste/Contactologue', 'Opto/Contacto').replace('Opticien/vendeur', 'Opticien'))).join(' · ')}</div>` : ''}`;
+        </tbody>` : ''}</table>${eq.autres.length ? `<div class="autres">Sans vente sur la période : ${eq.autres.map(x => pastille(x.ri, x.mat) + esc(x.t.replace('Optométriste/Contactologue', 'Opto/Contacto').replace('Opticien/vendeur', 'Opticien'))).join(' · ')}</div>` : ''}${[...eq.lignes, ...eq.lignesAudio, ...eq.autres].some(l => l.ri) ? legendeRi() : ''}`;
     };
     // Évolution mensuelle (historique de l'année) : CA du mois N et N-1 en barres, positionnement en courbe
     // Mois abrégés sans ambiguïté (juin / juillet)
