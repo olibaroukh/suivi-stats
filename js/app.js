@@ -1009,6 +1009,19 @@
       if (ph) { ph.turnover = Turnover.calculer({ annee: a, mois: m, reprise: conf }); await Store.ecrireJSON(`donnees/${k}/photo.json`, ph); CK.cle = null; if (typeof A !== 'undefined' && A.photos) A.photos = {}; if (S.photo && S.photo.annee === a && S.photo.mois === m) S.photo = ph; }
       $('#to-info').textContent = `Reprise ${a} enregistrée à fin ${MOIS[m - 1]} : ${x.departs} ÷ (${x.effectifDebut} + ${x.embauches}) = ${(Turnover.taux(x) * 100).toFixed(1).replace('.', ',')} %. Les mois suivants se calculent tout seuls avec l’export RH.`;
     };
+    // 17/12/2026 : pastilles de renta salariale individuelle d'un mois DÉJÀ enregistré (sans réimporter de fichier)
+    $('#btn-ri-maj').onclick = async () => {
+      const k = $('#s-maj-mois').value || `${$('#imp-annee').value}-${pad(+$('#imp-mois').value)}`, info = $('#ri-maj-info');
+      try {
+        const ph = await Store.lireJSON(`donnees/${k}/photo.json`); if (!ph) { info.textContent = 'Aucun mois enregistré pour ' + k + '.'; return; }
+        info.textContent = 'Calcul…';
+        const ri = await rentaIndividuelle(ph);
+        if (!ri) { info.textContent = 'Non calculé : connecte-toi en administrateur (mode Cloudflare).'; return; }
+        if (!ri.ok) { info.textContent = 'Non calculé : ' + ri.erreur + '.'; return; }
+        await Store.ecrireJSON(`donnees/${k}/photo.json`, ph); CK.cle = null; if (typeof A !== 'undefined' && A.photos) A.photos = {}; if (S.photo && S.photo.annee === ph.annee && S.photo.mois === ph.mois) S.photo = ph;
+        info.textContent = `${k} : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire (${ri.nbSalaires} salaires connus). Rouvre la fiche d'un magasin.`;
+      } catch (e) { info.textContent = 'Erreur : ' + (e.message || e); }
+    };
     $('#btn-s-maj').onclick = async () => {
       const choix = $('#s-maj-mois').value || `${$('#imp-annee').value}-${pad(+$('#imp-mois').value)}`;
       const a = +choix.slice(0, 4), m = +choix.slice(5, 7), k = choix;
