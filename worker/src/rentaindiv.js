@@ -20,7 +20,10 @@ export function couleur(pct, obj, marge = SEUILS.margeOrange) {
 //   entree = date d'entrée (AAAA-MM-JJ), ca = CA individuel cumulé (Cosium, « CA Généré Opt+Aud »)
 // salaires : { matricule: salaire au temps de travail } ; ignores : liste de matricules à ne pas coter (cas particuliers)
 // Retour : { bandes: { code: { matricule: 'v'|'o'|'r'|'g' } }, pct: { code: { matricule: nombre } } }
-export function calculer({ annee, mois, magasins, salaires, ignores }) {
+// primes : { matricule: cumul des primes versées sur les mois importés } ; nbMoisPrimes : nombre de mois de primes importés (le cumul est ramené à l'année en cours) ;
+// primesManagers : { code: cumul de la prime manager du magasin } (attribuée au manager du magasin) ;
+// absences : { matricule: { jours: jours d'absence NON payées par Optical Center, ref: jours de référence de l'agenda RH } }
+export function calculer({ annee, mois, magasins, salaires, ignores, primes, nbMoisPrimes, primesManagers, absences }) {
   const bandes = {}, pct = {}, ign = new Set((ignores || []).map(String));
   const M = Math.max(1, +mois || 1);
   for (const code of Object.keys(magasins || {})) {
@@ -31,13 +34,18 @@ export function calculer({ annee, mois, magasins, salaires, ignores }) {
     // Poids de coût : salaire × présence (arrivée en cours d'année) ÷ nombre de magasins
     const poids = {};
     let somP = 0, somCa = 0;
+    const ext = nbMoisPrimes > 0 ? M / Math.min(M, nbMoisPrimes) : 0;   // primes de k mois ramenées à l'année en cours
+    const mgr = pers.find(p => p.famille === 'manager' && +sal[String(p.matricule)] > 0);
     for (const p of pers) {
       const s = +sal[String(p.matricule)];
       if (s > 0) {
         let pres = 1;
         const m = String(p.entree || '').match(/^(\d{4})-(\d{2})/);
         if (m && +m[1] === +annee) pres = Math.min(1, Math.max(1, M - (+m[2]) + 1) / M);
-        poids[p.matricule] = s * pres / (p.nm > 1 ? p.nm : 1);
+        const ab = absences && absences[String(p.matricule)];
+        const f = ab && ab.ref > 0 ? Math.min(0.95, Math.max(0, ab.jours / ab.ref)) : 0;   // part de l'année en absence non payée
+        const prime = ((primes && +primes[String(p.matricule)]) || 0) + (mgr === p && primesManagers ? (+primesManagers[code] || 0) : 0);
+        poids[p.matricule] = (s * M * pres * (1 - f) + prime * ext) / (p.nm > 1 ? p.nm : 1);
         somP += poids[p.matricule];
       }
       somCa += Math.max(0, +p.ca || 0);

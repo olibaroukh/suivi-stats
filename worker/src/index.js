@@ -19,6 +19,8 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { routesSeminaire, compteSeminaire } from './seminaire.js';
 import { routesRestesDus, compteRestesDus } from './restesdus.js';
 import { calculer as calculerRentaIndiv } from './rentaindiv.js';
+// Types d'absence (colonnes de l'agenda RH) NON payés par Optical Center : réduisent le coût d'une personne. Modifiable : config/renta-absences.json { "types": [...] }
+const ABSENCES_NON_PAYEES = ['Absence non payée', 'Congés sans solde', 'Congé Parental', 'Chômage Partiel'];
 
 const ZIMBRA_SOAP_URL = 'https://zimbra.oc-pratique.com/service/soap';
 const ORIGINES = ['https://olibaroukh.github.io'];
@@ -89,6 +91,8 @@ async function schema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS diffusion_envois (mois TEXT, email TEXT, le INTEGER, statut TEXT, PRIMARY KEY (mois, email))`),
     // 17/12/2026 : renta salariale individuelle (pourcentage estimé par collaborateur ; la fiche ne garde que la couleur)
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS renta_indiv (mois TEXT NOT NULL, code TEXT NOT NULL, matricule TEXT NOT NULL, pct REAL, PRIMARY KEY (mois, code, matricule))`),
+    // primes versées par mois (fichiers « Primes Étiquettes » et « Primes Managers ») : une ligne JSON par mois { p: { matricule: prime }, m: { code: prime manager } }
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS renta_primes (mois TEXT PRIMARY KEY, json TEXT NOT NULL, maj TEXT)`),
   ]);
   schemaPret = true;
 }
@@ -738,17 +742,36 @@ async function routes(request, env) {
     const b = await request.json().catch(() => ({}));
     const annee = +b.annee, mois = +b.mois;
     if (!(annee > 2000) || !(mois >= 1 && mois <= 12) || !b.magasins || typeof b.magasins !== 'object') return erreur('Paramètres annee, mois et magasins requis', 400, h);
-    let sal; try { sal = await env.RELAIS.salairesRenta(); } catch (e) { return json({ ok: false, erreur: 'zimbra-relay : ' + e.message }, 200, h); }
+    const confAbs = await lireJSON(env, 'config/renta-absences.json');
+    const typesAbs = (confAbs && Array.isArray(confAbs.types) && confAbs.types.length) ? confAbs.types : ABSENCES_NON_PAYEES;
+    let sal; try { sal = await env.RELAIS.salairesRenta(annee, typesAbs); } catch (e) { return json({ ok: false, erreur: 'zimbra-relay : ' + e.message }, 200, h); }
     if (!sal || !sal.ok || !Object.keys(sal.salaires || {}).length) return json({ ok: false, erreur: 'aucun salaire importé (tableau de janvier de l’entretien annuel)' }, 200, h);
     const conf = await lireJSON(env, 'config/renta-ignores.json');
-    const r = calculerRentaIndiv({ annee, mois, magasins: b.magasins, salaires: sal.salaires, ignores: conf && conf.matricules });
+    // primes des mois importés de l'année (jusqu'au mois traité) : cumul par matricule et par magasin
+    const pm = ((await env.DB.prepare('SELECT mois, json FROM renta_primes WHERE mois >= ? AND mois <= ?').bind(`${annee}-01`, `${annee}-${String(mois).padStart(2, '0')}`).all()).results || []);
+    const primes = {}, primesManagers = {};
+    for (const x of pm) { let j; try { j = JSON.parse(x.json); } catch (e) { continue; } for (const [m, v] of Object.entries(j.p || {})) primes[m] = (primes[m] || 0) + (+v || 0); for (const [c, v] of Object.entries(j.m || {})) primesManagers[c] = (primesManagers[c] || 0) + (+v || 0); }
+    const r = calculerRentaIndiv({ annee, mois, magasins: b.magasins, salaires: sal.salaires, ignores: conf && conf.matricules, primes, nbMoisPrimes: pm.length, primesManagers, absences: sal.absences });
     const cle = `${annee}-${String(mois).padStart(2, '0')}`;
     const lignes = [];
     for (const c of Object.keys(r.pct)) for (const m of Object.keys(r.pct[c])) lignes.push(env.DB.prepare('INSERT OR REPLACE INTO renta_indiv (mois, code, matricule, pct) VALUES (?, ?, ?, ?)').bind(cle, String(c), String(m), r.pct[c][m]));
     await env.DB.prepare('DELETE FROM renta_indiv WHERE mois = ?').bind(cle).run();
     for (let i = 0; i < lignes.length; i += 80) await env.DB.batch(lignes.slice(i, i + 80));
     const nb = { v: 0, o: 0, r: 0, g: 0 }; Object.values(r.bandes).forEach(x => Object.values(x).forEach(c => { nb[c]++; }));
-    return json({ ok: true, bandes: r.bandes, nb, nbSalaires: Object.keys(sal.salaires).length }, 200, h);
+    return json({ ok: true, bandes: r.bandes, nb, nbSalaires: Object.keys(sal.salaires).length, moisPrimes: pm.length, moisAgenda: sal.moisAgenda || 0, absencesPrises: typesAbs }, 200, h);
+  }
+  // Import mensuel des primes (administrateur) : { mois: 'AAAA-MM', primes: { matricule: montant }, managers: { code: montant } } — remplace le mois
+  if (chemin === '/renta-individuelle/primes' && request.method === 'POST') {
+    const b = await request.json().catch(() => ({}));
+    if (!/^\d{4}-\d{2}$/.test(b.mois || '')) return erreur('Mois (AAAA-MM) requis', 400, h);
+    const cle = x => { const o = {}; for (const [k, v] of Object.entries(x || {})) { const n = Math.round((+v || 0) * 100) / 100; if (n) o[String(k).trim().replace(/^0+(?=\d)/, '')] = n; } return o; };
+    const j = { p: cle(b.primes), m: cle(b.managers) };
+    await env.DB.prepare('INSERT OR REPLACE INTO renta_primes (mois, json, maj) VALUES (?, ?, ?)').bind(b.mois, JSON.stringify(j), new Date().toISOString()).run();
+    return json({ ok: true, mois: b.mois, nbPersonnes: Object.keys(j.p).length, nbManagers: Object.keys(j.m).length, totalPrimes: Math.round(Object.values(j.p).reduce((a, v) => a + v, 0)), totalManagers: Math.round(Object.values(j.m).reduce((a, v) => a + v, 0)) }, 200, h);
+  }
+  if (chemin === '/renta-individuelle/primes' && request.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT mois, maj FROM renta_primes ORDER BY mois').all();
+    return json({ ok: true, mois: (results || []).map(r => r.mois) }, 200, h);
   }
 
   // Cumul annuel des points Kaizen par magasin (zimbra-relay), pour le Magasin d'Excellence
