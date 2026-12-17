@@ -343,6 +343,7 @@
       <div class="carte" id="carte-acces" hidden>
         <h2>Accès des équipes</h2>
         <p class="aide">Chaque personne se connecte avec son adresse et son mot de passe Zimbra. Elle ne voit que les magasins de son périmètre et ne peut rien modifier. Un compte désactivé perd l'accès immédiatement.</p>
+        <input id="acces-filtre" type="search" placeholder="Rechercher une personne, une adresse, un périmètre…" style="width:100%;margin-bottom:8px">
         <div id="acces-liste" class="tableau-acces"></div>
         <button id="btn-acces-nouveau" style="margin-top:10px">+ Ajouter une personne</button>
         <div id="acces-form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
@@ -350,6 +351,8 @@
             <div><label>Adresse e-mail Zimbra</label><input id="ac-email" type="email" placeholder="prenom.nom@optical-center.com" style="width:100%"></div>
             <div><label>Nom affiché</label><input id="ac-nom" placeholder="Prénom Nom" style="width:100%"></div>
           </div>
+          <label style="margin-top:10px">Catégorie (sert à ranger la liste)</label>
+          <select id="ac-categorie" style="width:100%"></select>
           <label style="margin-top:10px">Type de magasins</label>
           <div class="chk"><label><input type="checkbox" class="ac-type" value="Succursale" checked> Succursales</label><label><input type="checkbox" class="ac-type" value="Franchise" checked> Franchises</label></div>
           <label style="margin-top:10px"><input type="checkbox" id="ac-tous"> Tous les pays, AR et franchisés</label>
