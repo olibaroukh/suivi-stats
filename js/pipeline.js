@@ -22,6 +22,7 @@
     mr_qualite: ['CK'],
     recommande: ['AL'],
     recup: ['BQ', 'XU', 'XV'],
+    lyleoo: ['BY', 'BZ'],   // 18/12/2026 : absent de la liste → le mode « Compléter » ne recopiait jamais le Nb de Lyleoo dans le mois enregistré
   };
   const LIBELLE_SOURCE = {
     cosium_n: 'Cosium – année en cours', cosium_n1: 'Cosium – année précédente (N-1)', marges: 'Marges produits', renta_sal: 'Renta salariale',
