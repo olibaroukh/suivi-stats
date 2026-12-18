@@ -230,6 +230,9 @@
         if (m.controle === false) alertes.push(`Lyleoo ${cle(m.periode.annee, m.periode.mois)} : la somme des magasins ne correspond pas au total de la page`);
         r.approx.forEach(a => journal.push(`Lyleoo : « ${a.lyleoo} » rapproché de ${a.code} ${a.magasin}`)); }
       if (inc.size) alertes.push('Lyleoo – magasins non rattachés : ' + [...inc].join(', '));
+      const dern = all.length ? Lyleoo.match(all[all.length - 1], ref) : null; // 18/12/2026 : « Nom Lyleoo » renseigné dans le référentiel mais sans ligne dans la page
+      if (dern && dern.absents.length) alertes.push('Lyleoo – « Nom Lyleoo » du référentiel sans ligne dans la page : ' + dern.absents.join(', '));
+      if (dern) journal.push('Lyleoo : ' + Object.keys(dern.out).length + ' magasins rattachés au référentiel dont ' + ref.filter(r => r.lyleoo && dern.out[String(r.code)]).map(r => String(r.code)).join(', '));
       journal.push('Lyleoo : mois chargés ' + all.map(m => cle(m.periode.annee, m.periode.mois)).join(', '));
     }
     const cl = Lyleoo.cumul(etat.lyleoo, annee, mois);
