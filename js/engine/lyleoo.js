@@ -46,9 +46,13 @@
         if (cands.length === 1) { r = cands[0]; approx.push({ lyleoo: m.nom, code: String(r.code), magasin: r.magasin }); }
       }
       if (!r) { inconnus.push(m.nom); continue; }
-      out[String(r.code)] = m;
+      // 18/12/2026 : deux lignes Lyleoo rattachées au même code (ex. deux boutiques de Chalon-sur-Saône) s'additionnent au lieu de s'écraser
+      const c = String(r.code), o = out[c];
+      out[c] = o ? { ...o, crees: o.crees + m.crees, soumisClassiques: o.soumisClassiques + m.soumisClassiques, soumisExpress: o.soumisExpress + m.soumisExpress, valides: o.valides + m.valides, refuses: o.refuses + m.refuses } : m;
     }
-    return { out, inconnus, approx };
+    // contrôle inverse : magasins dont « Nom Lyleoo » est renseigné mais sans ligne rattachée dans la page
+    const absents = ref.filter(r => r.lyleoo && !out[String(r.code)]).map(r => `${r.lyleoo} (${r.code})`);
+    return { out, inconnus, approx, absents };
   }
   // Cumul depuis janvier : moisParAnnee = { '2026-01': {code: ligne}, ... } → { code: { soumis, express } } jusqu'au mois donné
   function cumul(moisStockes, annee, mois) {
