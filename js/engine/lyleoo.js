@@ -48,7 +48,9 @@
       if (!r) { inconnus.push(m.nom); continue; }
       out[String(r.code)] = m;
     }
-    return { out, inconnus, approx };
+    // contrôle inverse : magasins dont « Nom Lyleoo » est renseigné mais sans ligne rattachée dans la page
+    const absents = ref.filter(r => r.lyleoo && !out[String(r.code)]).map(r => `${r.lyleoo} (${r.code})`);
+    return { out, inconnus, approx, absents };
   }
   // Cumul depuis janvier : moisParAnnee = { '2026-01': {code: ligne}, ... } → { code: { soumis, express } } jusqu'au mois donné
   function cumul(moisStockes, annee, mois) {
