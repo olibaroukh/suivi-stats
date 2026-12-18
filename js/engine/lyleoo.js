@@ -34,7 +34,8 @@
   // Rapprochement avec le référentiel (colonne Nom Lyleoo, sinon nom du magasin)
   function match(parsed, ref) {
     const byLyl = {}, byNom = {};
-    for (const r of ref) { if (r.lyleoo) byLyl[norm(r.lyleoo)] = r; byNom[norm(r.magasin)] = r; }
+    // 18/12/2026 : « Nom Lyleoo » saisi avec ou sans « OPTICAL CENTER - » (comme dans la page) ; le nom Lyleoo prime toujours sur le nom du magasin
+    for (const r of ref) { if (r.lyleoo) { byLyl[norm(r.lyleoo)] = r; byLyl[norm(nomMagasin(String(r.lyleoo)))] = r; } byNom[norm(r.magasin)] = r; }
     const out = {}, inconnus = [], approx = [];
     for (const m of parsed.magasins) {
       const k = norm(m.nom);
