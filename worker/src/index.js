@@ -955,6 +955,7 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     return { nom: u.nom || null, categorie, ar: plein(p.ar) ? p.ar.map(String) : [], animateursTerrain: plein(p.animateursTerrain) ? p.animateursTerrain.map(String) : [] };
   }
   async referentielTerrain() {
+    const CODES_LANGUE = { FRANCAIS: 'FR', HEBREU: 'HE', ANGLAIS: 'EN', ESPAGNOL: 'ES', FLAMAND: 'NL', NEERLANDAIS: 'NL', ALLEMAND: 'DE' };
     await schema(this.env);
     const ref = (await lireJSON(this.env, 'config/referentiel.json')) || [];
     const m = (await this.moisDisponibles())[0];
@@ -965,8 +966,12 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
       // Camions OC Mobile exclus pour l'instant (pas suivis dans les applis terrain ; une version OC Mobile est à prévoir)
       // 27/11/2026 : France uniquement (l'international a ses propres applis) : toutes les succursales + les franchises
       // ajoutées une à une (colonne « Applis terrain » = Oui) ; une franchise qui a déjà un animateur terrain reste incluse.
-      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && r.pays === 'FRANCE'
-        && (r.type === 'Succursale' || oui(r.appliTerrain) || (r.animateur && String(r.animateur).trim())))
+      // 20/12/2026 (socle pays) : hors France, un magasin n'entre dans les applis terrain que si « Applis terrain » = Oui
+      // (magasin pilote, puis pays par pays) ; la France reste inchangée.
+      magasins: ref.filter(r => r.actif === 'Oui' && r.nature !== 'Camion' && r.pays
+        && (r.pays === 'FRANCE'
+          ? (r.type === 'Succursale' || oui(r.appliTerrain) || (r.animateur && String(r.animateur).trim()))
+          : oui(r.appliTerrain)))
         .map(r => {
           const c = String(r.code), d = photo && photo.magasins[c], N = (d && d.N) || {}, eq = (photo && photo.equipes && photo.equipes[c]) || null;
           const part = p => p.part != null ? p.part : 1;
@@ -980,6 +985,9 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
             googlePlaceId: r.googlePlaceId || '', concept: r.concept || '', meubleVitrine: oui(r.meubleVitrine), presentoirVerres: oui(r.presentoirVerres),
             statut: r.type === 'Franchise' ? 'franchise' : '', objectifAnnuel: N.O != null ? N.O : null, alsaceMoselle: oui(r.alsaceMoselle),
             type: r.type || '', pays: r.pays || '', ar: r.ar || '',
+            // 20/12/2026 (socle pays) : langue (FR, EN, ES, HE, NL, DE), devise et fuseau horaire du magasin
+            langue: CODES_LANGUE[String(r.langue || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')] || (r.pays === 'FRANCE' ? 'FR' : ''),
+            devise: r.devise || (r.pays === 'FRANCE' ? 'EUR' : ''), fuseau: r.fuseau || (r.pays === 'FRANCE' ? 'Europe/Paris' : ''),
           };
         }),
     };
