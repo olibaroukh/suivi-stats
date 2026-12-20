@@ -11,7 +11,7 @@
     // Colonnes reprises du référentiel de bilan-passage (référentiel unique).
     // « Animateur terrain » : personne qui anime le magasin dans les applis terrain (bilans, accueil…) quand ce n'est pas l'AR (vide = l'AR).
     // « Directeur pays » (08/11) : mêmes droits qu'un AR, sur tous les magasins où il est inscrit (ex. Israël : directrice pays + 3 AR).
-    'E-mail AR': 'arEmail', 'Directeur pays': 'directeurPays', 'E-mail directeur pays': 'directeurPaysEmail', 'Animateur terrain': 'animateur', 'E-mail animateur terrain': 'animateurEmail', 'Applis terrain': 'appliTerrain', 'Google place id': 'googlePlaceId', 'Concept': 'concept', 'Meuble vitrine': 'meubleVitrine', 'Présentoir verres': 'presentoirVerres', 'Alsace-Moselle': 'alsaceMoselle', 'Libellé bilans': 'libelleBilans' };
+    'E-mail AR': 'arEmail', 'Directeur pays': 'directeurPays', 'E-mail directeur pays': 'directeurPaysEmail', 'Animateur terrain': 'animateur', 'E-mail animateur terrain': 'animateurEmail', 'Applis terrain': 'appliTerrain', 'Fuseau horaire': 'fuseau', 'Google place id': 'googlePlaceId', 'Concept': 'concept', 'Meuble vitrine': 'meubleVitrine', 'Présentoir verres': 'presentoirVerres', 'Alsace-Moselle': 'alsaceMoselle', 'Libellé bilans': 'libelleBilans' };
   const OBJ_COLS = { 'Type': 'type', 'Clé (pays ou franchisé)': 'cle', 'PM 1ère paire': 'pm1', '% Unif individualisés': 'unifIndiv', '% Anti-reflet HG': 'arHG', '% Transition': 'transition', '% SOP': 'sop', 'Nb Lyleoo': 'lyleoo', '% Pack confort': 'pcPct', '€ Pack confort': 'pcEur', '% Taux de concrétisation': 'tc', 'Panier moyen': 'panier', '% MdC': 'mdc', 'Devise': 'devise', 'Prix moyen prothèse': 'pmProthese', '% Garantie audio': 'garantieAudio', '% Ventes additionnelles': 'ventesAdd', '% TC audio': 'tcAudio', 'Durée moyenne d’essai': 'dureeEssai', '% Dépistage': 'depistage', 'PM vente audio': 'pmVente', '% Ouiezen premium': 'ouiezen' };
 
   // ---------- Démarrage ----------
@@ -1884,7 +1884,8 @@
   function afficherControle() {
     const zone = $('#acces-controle'); if (!zone) return;
     const oui = v => /^(oui|1|true|x)$/i.test(String(v || '').trim());
-    const actifs = S.ref.filter(m => m.actif === 'Oui' && m.nature !== 'Camion' && m.pays === 'FRANCE' && (m.type === 'Succursale' || oui(m.appliTerrain) || String(m.animateur || '').trim()));
+    // 20/12/2026 (socle pays) : hors France, un magasin n'entre dans les applis terrain que si « Applis terrain » = Oui.
+    const actifs = S.ref.filter(m => m.actif === 'Oui' && m.nature !== 'Camion' && m.pays && (m.pays === 'FRANCE' ? (m.type === 'Succursale' || oui(m.appliTerrain) || String(m.animateur || '').trim()) : oui(m.appliTerrain)));
     const entrees = new Map();
     const ajouter = (nom, cat, code, email) => {
       nom = String(nom || '').trim(); if (!nom) return;
