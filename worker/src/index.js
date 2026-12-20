@@ -955,6 +955,10 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     return { nom: u.nom || null, categorie, ar: plein(p.ar) ? p.ar.map(String) : [], animateursTerrain: plein(p.animateursTerrain) ? p.animateursTerrain.map(String) : [] };
   }
   async referentielTerrain() {
+    // Devises du référentiel (libellés français) → codes ISO ; fuseaux par défaut des pays (modifiable ligne à ligne par la colonne « Fuseau horaire »).
+    const DEVISES_ISO = { EURO: 'EUR', SHEKEL: 'ILS', 'LIVRE STERLING': 'GBP', 'FRANC SUISSE': 'CHF', 'DOLLARS CANADIEN': 'CAD', 'DOLLAR CANADIEN': 'CAD' }
+    const codeDevise = v => { const k = String(v || '').trim().toUpperCase(); return DEVISES_ISO[k] || (/^[A-Z]{3}$/.test(k) ? k : '') }
+    const FUSEAU_PAYS = { FRANCE: 'Europe/Paris', ISRAEL: 'Asia/Jerusalem', 'ROYAUME-UNI': 'Europe/London', IRLANDE: 'Europe/Dublin', ESPAGNE: 'Europe/Madrid', BELGIQUE: 'Europe/Brussels', LUXEMBOURG: 'Europe/Luxembourg', SUISSE: 'Europe/Zurich', CANADA: 'America/Toronto' }
     const CODES_LANGUE = { FRANCAIS: 'FR', HEBREU: 'HE', ANGLAIS: 'EN', ESPAGNOL: 'ES', FLAMAND: 'NL', NEERLANDAIS: 'NL', ALLEMAND: 'DE' };
     await schema(this.env);
     const ref = (await lireJSON(this.env, 'config/referentiel.json')) || [];
@@ -987,7 +991,8 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
             type: r.type || '', pays: r.pays || '', ar: r.ar || '',
             // 20/12/2026 (socle pays) : langue (FR, EN, ES, HE, NL, DE), devise et fuseau horaire du magasin
             langue: CODES_LANGUE[String(r.langue || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')] || (r.pays === 'FRANCE' ? 'FR' : ''),
-            devise: r.devise || (r.pays === 'FRANCE' ? 'EUR' : ''), fuseau: r.fuseau || (r.pays === 'FRANCE' ? 'Europe/Paris' : ''),
+            // Devise écrite en toutes lettres dans le référentiel (« Euro », « Shekel »…) → code ISO ; fuseau : celui du référentiel, sinon celui du pays.
+            devise: codeDevise(r.devise) || (r.pays === 'FRANCE' ? 'EUR' : ''), fuseau: String(r.fuseau || '').trim() || FUSEAU_PAYS[String(r.pays || '').trim().toUpperCase()] || '',
           };
         }),
     };
