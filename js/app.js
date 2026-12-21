@@ -111,8 +111,10 @@
   async function dossierPret() {
     $('#carte-dossier-requis').hidden = true;
     $('#etat-dossier').textContent = '📁 ' + (Store.nomDossier() || 'mémoire (non enregistré)');
-    S.ref = (await Store.lireJSON('config/referentiel.json')) || [];
-    Store.transformerPhoto = ph => Hub.mdcIntemp(ph, S.ref);
+    // 21/12/2026 : S.refFiches = tous les magasins dont la fiche s'ouvre (dont ceux « fiche seule » d'un AR : même type et même pays) ; S.ref = périmètre habituel (cockpits, challenges…)
+    S.refFiches = (await Store.lireJSON('config/referentiel.json')) || [];
+    S.ref = S.refFiches.filter(r => !r.ficheSeule);
+    Store.transformerPhoto = ph => Hub.mdcIntemp(ph, S.refFiches);
     S.objectifs = (await Store.lireJSON(`config/objectifs-${$('#imp-annee').value}.json`)) || (await Store.lireJSON('config/objectifs.json')) || {};
     majInfosReglages(); await listerPhotos(); remplirPerimetres(); brancherTaux(); brancherObjSiege();
     await apresChargement();
@@ -503,7 +505,7 @@
     S.chal = S.photo ? await Store.lireJSON(`config/challenges-${S.photo.annee}.json`).catch(() => null) : null;
     S.tauxCh = await tauxChange();
     { const cp = await Store.lireJSON('config/cockpit-paris.json').catch(() => null); if (cp && cp.codes) { Cockpit.definirParis(cp.codes); try { remplirPerimetres(); } catch (e) {} } }
-    const pays = [...new Set(S.ref.map(r => r.pays))].sort();
+    const pays = [...new Set((S.refFiches || S.ref).map(r => r.pays))].sort();
     $('#fi-filtre-pays').innerHTML = '<option value="">Tous les pays</option>' + pays.map(p => `<option>${p}</option>`).join('');
     listerMagasins();
   }
@@ -512,14 +514,14 @@
     const q = norm($('#fi-recherche').value), p = $('#fi-filtre-pays').value, t = $('#fi-filtre-type').value;
     // 06/11/2026 : magasins / OC Mobile (camions) / les deux
     const na = $('#fi-filtre-nature') ? $('#fi-filtre-nature').value : '', estOcm = r => r.nature === 'Camion';
-    return S.ref.filter(r => r.actif === 'Oui' && S.photo.magasins[String(r.code)] && (!p || r.pays === p) && (!t || r.type === t)
+    return (S.refFiches || S.ref).filter(r => r.actif === 'Oui' && S.photo.magasins[String(r.code)] && (!p || r.pays === p) && (!t || r.type === t)
       && (!na || (na === 'ocm' ? estOcm(r) : !estOcm(r)))
       && (!q || norm(`${r.code} ${r.magasin} ${r.ar} ${r.groupe} ${r.manager}`).includes(q)));
   }
   function listerMagasins() {
     const l = selection();
     $('#liste-mag').innerHTML = l.map(r => `<div data-code="${r.code}" class="${S.magSel && S.magSel.code === r.code ? 'sel' : ''}"><b>${r.code}</b> ${esc(r.magasin)}<small>${esc(r.pays === 'FRANCE' ? (r.ar || '') : r.pays)}</small></div>`).join('') || '<p class="muted" style="padding:10px">Aucun magasin.</p>';
-    $('#liste-mag').querySelectorAll('div[data-code]').forEach(d => d.onclick = () => { S.magSel = S.ref.find(r => String(r.code) === d.dataset.code); listerMagasins(); afficherFiche(S.magSel); });
+    $('#liste-mag').querySelectorAll('div[data-code]').forEach(d => d.onclick = () => { S.magSel = (S.refFiches || S.ref).find(r => String(r.code) === d.dataset.code); listerMagasins(); afficherFiche(S.magSel); });
     $('#pdf-info').textContent = `${l.length} magasin(s) dans la sélection`;
   }
   const formatFiche = () => ($('#fi-format') && $('#fi-format').value === 'paysage') ? 'paysage' : 'portrait';
@@ -971,7 +973,7 @@
   }
   function brancherReglages() {
     $('#inp-ref').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('#ref-info-import').textContent = 'Import en cours…';
-      try { S.ref = lireRefXlsx(await f.arrayBuffer()); await Store.ecrireJSON('config/referentiel.json', S.ref); await Store.ecrire('config/referentiel.xlsx', f); majInfosReglages(); listerMagasins();
+      try { S.ref = S.refFiches = lireRefXlsx(await f.arrayBuffer()); await Store.ecrireJSON('config/referentiel.json', S.ref); await Store.ecrire('config/referentiel.xlsx', f); majInfosReglages(); listerMagasins();
         $('#ref-info-import').textContent = `✓ Enregistré : ${S.ref.length} magasins (${f.name}), le ${new Date().toLocaleString('fr-FR')}`; }
       catch (err) { $('#ref-info-import').textContent = 'Erreur : ' + err.message; } finally { e.target.value = ''; } };
     $('#btn-export-ref').onclick = () => exporterXlsx('Magasins', S.ref, REF_COLS, 'referentiel.xlsx');
@@ -1789,7 +1791,7 @@
   }
   // Ouvre la fiche d'un magasin depuis n'importe quel écran
   async function ouvrirFiche(code) {
-    const m = S.ref.find(r => String(r.code) === String(code)); if (!m) return;
+    const m = (S.refFiches || S.ref).find(r => String(r.code) === String(code)); if (!m) return;
     const bFiches = document.querySelector('.app-head nav button[data-vue="fiches"]');
     if (bFiches && bFiches.hidden) return;
     vue('fiches'); S.magSel = m; $('#fi-recherche').value = ''; listerMagasins(); afficherFiche(m);
@@ -1800,7 +1802,7 @@
     const q = $('#rg-q'), res = $('#rg-res'); let sel = 0, l = [];
     const montrer = () => {
       const t = norm(q.value.trim()); if (t.length < 2) { res.hidden = true; return; }
-      l = S.ref.filter(r => r.actif === 'Oui' && norm(`${r.code} ${r.magasin} ${r.manager} ${r.ar} ${r.groupe} ${r.pays}`).includes(t)).slice(0, 12); sel = 0;
+      l = (S.refFiches || S.ref).filter(r => r.actif === 'Oui' && norm(`${r.code} ${r.magasin} ${r.manager} ${r.ar} ${r.groupe} ${r.pays}`).includes(t)).slice(0, 12); sel = 0;
       res.innerHTML = l.map((r, i) => `<div data-code="${esc(r.code)}" class="${i === sel ? 'sel' : ''}"><b>${esc(r.code)}</b> ${esc(r.magasin)}<small>${esc([r.manager, r.pays === 'FRANCE' ? r.ar : r.pays, r.type === 'Franchise' ? r.groupe : ''].filter(Boolean).join(' · '))}</small></div>`).join('') || '<div class="muted">Aucun magasin</div>';
       res.hidden = false;
       res.querySelectorAll('div[data-code]').forEach(d => d.onmousedown = e => { e.preventDefault(); choisir(d.dataset.code); });
