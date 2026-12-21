@@ -439,10 +439,10 @@
       return d.ok ? d : { ok: false, erreur: d.erreur || 'erreur du serveur' };
     } catch (e) { console.warn(e); return null; }
   }
-  // Pourcentage au survol (ou au toucher) : demandé au serveur, qui ne le remet qu'à l'administrateur et aux animateurs réseau du périmètre
+  // Pourcentage au survol (ou au toucher) : demandé au serveur, qui ne le remet qu'aux comptes connectés, pour les magasins de leur périmètre
   async function pctRentaFiche(m) {
     try {
-      const pr = Store.profil(), droit = Store.cloud() && (Store.estAdmin() || (pr && pr.perimetre && pr.perimetre.categorie === 'animateur-reseau'));
+      const pr = Store.profil(), droit = Store.cloud() && (Store.estAdmin() || !!(pr && pr.perimetre));
       const hote = $('#apercu'); if (!droit || !hote || !hote.querySelector('i.ri[data-mat]')) return;
       const r = await Store.api('/renta-individuelle?mois=' + S.photo.annee + '-' + pad(S.photo.mois) + '&code=' + encodeURIComponent(m.code));
       const d = await r.json().catch(() => ({})); if (!r.ok || !d.droit) return;
