@@ -128,14 +128,34 @@ function codesAutorises(perimetre, referentiel) {
   }
   return ens;
 }
-function filtrerPhoto(photo, codes) {
+// 21/12/2026 : catégorie d'un compte (même règle que compteTerrain : catégorie enregistrée, sinon déduite du périmètre)
+function categoriePerimetre(p) {
+  p = p || {}; const plein = l => Array.isArray(l) && l.length;
+  const cats = ['direction', 'animateur-reseau', 'directeur-pays', 'animateur-terrain', 'franchise'];
+  return cats.includes(p.categorie) ? p.categorie
+    : p.tous ? 'direction' : plein(p.directeursPays) ? 'directeur-pays' : plein(p.ar) ? 'animateur-reseau' : plein(p.animateursTerrain) ? 'animateur-terrain' : plein(p.groupes) ? 'franchise' : plein(p.pays) ? 'direction' : '';
+}
+// Fiches magasin : un animateur réseau (AR) ouvre les fiches de TOUS les magasins de son type (succursale ou franchise) et de son pays,
+// en plus des siens. Les cockpits et les autres écrans restent sur son périmètre habituel (codesAutorises).
+function codesFiches(perimetre, referentiel) {
+  const propres = codesAutorises(perimetre, referentiel);
+  if (!perimetre || perimetre.tous || categoriePerimetre(perimetre) !== 'animateur-reseau') return propres;
+  const types = new Set(), pays = new Set();
+  for (const m of referentiel || []) if (propres.has(String(m.code)) && m.actif === 'Oui') { types.add(norm(m.type)); pays.add(norm(m.pays)); }
+  const ens = new Set(propres);
+  for (const m of referentiel || []) if (m.actif === 'Oui' && types.has(norm(m.type)) && pays.has(norm(m.pays))) { ens.add(String(m.code)); ens.add(String(m.code) + 'A'); }
+  return ens;
+}
+function filtrerPhoto(photo, codes, propres) {
   if (!photo) return null;
   const garder = obj => Object.fromEntries(Object.entries(obj || {}).filter(([c]) => codes.has(String(c))));
   const rh = (photo.rh || []).filter(p => (p.codes || []).some(c => codes.has(String(c))));
   const matricules = new Set(rh.map(p => String(p.matricule)));
   const stats = Object.fromEntries(Object.entries(photo.statsVendeurs || {}).filter(([m]) => matricules.has(String(m))));
   // Le bloc « groupe » (totaux réseau) n'est remis qu'aux personnes qui voient tout le réseau.
-  return { ...photo, magasins: garder(photo.magasins), equipes: garder(photo.equipes), rh, statsVendeurs: stats, groupe: null, perimetreFiltre: true };
+  // fichesSeules : magasins livrés pour les fiches seulement (hors périmètre des cockpits)
+  const fichesSeules = propres ? [...codes].filter(c => !propres.has(c) && !/A$/.test(c)) : [];
+  return { ...photo, magasins: garder(photo.magasins), equipes: garder(photo.equipes), rh, statsVendeurs: stats, groupe: null, perimetreFiltre: true, fichesSeules };
 }
 
 // ---------- Fichiers (R2) ----------
@@ -527,13 +547,15 @@ async function routes(request, env) {
     if (!photo) return erreur('Mois non enregistré', 404, h);
     if (admin || p.perimetre.tous) return json({ ok: true, photo }, 200, h);
     const ref = await lireJSON(env, 'config/referentiel.json');
-    return json({ ok: true, photo: filtrerPhoto(photo, codesAutorises(p.perimetre, ref)) }, 200, h);
+    return json({ ok: true, photo: filtrerPhoto(photo, codesFiches(p.perimetre, ref), codesAutorises(p.perimetre, ref)) }, 200, h);
   }
   if (chemin === '/donnees/referentiel') {
     const ref = (await lireJSON(env, 'config/referentiel.json')) || [];
     if (admin || p.perimetre.tous) return json({ ok: true, referentiel: ref }, 200, h);
-    const codes = codesAutorises(p.perimetre, ref);
-    return json({ ok: true, referentiel: ref.filter(m => codes.has(String(m.code))) }, 200, h);
+    const propres = codesAutorises(p.perimetre, ref), codes = codesFiches(p.perimetre, ref);
+    // Magasins hors périmètre habituel : marqués « ficheSeule » (le client les garde pour les fiches uniquement), sans adresses e-mail
+    const sansMail = m => Object.fromEntries(Object.entries(m).filter(([k]) => !/mail/i.test(k)));
+    return json({ ok: true, referentiel: ref.filter(m => codes.has(String(m.code))).map(m => propres.has(String(m.code)) ? m : { ...sansMail(m), ficheSeule: true }) }, 200, h);
   }
 
   // Réglages communs non sensibles (objectifs, taux de change) : nécessaires aux fiches et cockpits
@@ -602,7 +624,7 @@ async function routes(request, env) {
     if (!admin && !(p.perimetre && p.perimetre.tous)) {
       if (!p.perimetre) return json({ ok: true, pct: {}, droit: false }, 200, h);
       const ref = await lireJSON(env, 'config/referentiel.json');
-      if (!codesAutorises(p.perimetre, ref).has(code)) return erreur('Magasin hors de votre périmètre', 403, h);
+      if (!codesFiches(p.perimetre, ref).has(code)) return erreur('Magasin hors de votre périmètre', 403, h);
     }
     const { results } = await env.DB.prepare('SELECT matricule, pct FROM renta_indiv WHERE mois = ? AND code = ?').bind(m, code).all();
     const pct = {}; (results || []).forEach(r => { pct[r.matricule] = r.pct; });
