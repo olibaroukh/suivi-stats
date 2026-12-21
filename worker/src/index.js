@@ -593,14 +593,14 @@ async function routes(request, env) {
     try { return json(await env.RELAIS.anomalieVue(b.cle, email), 200, h); } catch (e) { return erreur('zimbra-relay : ' + e.message, 502, h); }
   }
 
-  // 17/12/2026 : pourcentage de renta salariale individuelle. Servi à l'administrateur et aux animateurs réseau, pour les magasins de leur périmètre ;
-  // tous les autres comptes ne voient que la couleur (dans la photo). Placé avant la barrière « administrateur » ci-dessous.
+  // 17/12/2026 : pourcentage de renta salariale individuelle. Servi à l'administrateur et à tout compte connecté, pour les magasins de son périmètre ;
+  // jamais dans la photo ni le PDF (couleur seule). Placé avant la barrière « administrateur » ci-dessous.
   if (chemin === '/renta-individuelle' && request.method === 'GET') {
     const m = url.searchParams.get('mois') || '', code = String(url.searchParams.get('code') || '');
     if (!/^\d{4}-\d{2}$/.test(m) || !code) return erreur('Paramètres mois (AAAA-MM) et code requis', 400, h);
-    const animateurReseau = p.perimetre && p.perimetre.categorie === 'animateur-reseau';
-    if (!admin && !animateurReseau) return json({ ok: true, pct: {}, droit: false }, 200, h);
-    if (!admin && !p.perimetre.tous) {
+    // 21/12/2026 : le pourcentage est servi à toute personne qui peut ouvrir la fiche du magasin (son périmètre), plus seulement aux animateurs réseau.
+    if (!admin && !(p.perimetre && p.perimetre.tous)) {
+      if (!p.perimetre) return json({ ok: true, pct: {}, droit: false }, 200, h);
       const ref = await lireJSON(env, 'config/referentiel.json');
       if (!codesAutorises(p.perimetre, ref).has(code)) return erreur('Magasin hors de votre périmètre', 403, h);
     }
