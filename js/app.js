@@ -93,7 +93,7 @@
       b.hidden = !ok || v === 'recrutement'; // Recrutement : affiché seulement si un lien est enregistré
     });
     brancherLiens(admin, p);
-    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; $('#carte-remplacements').hidden = !admin; if (admin) brancherRemplacements(); $('#carte-comhebdo').hidden = !admin; if (admin) brancherComHebdo(); document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
+    $('#carte-cloud').hidden = !admin; $('#carte-nettoyage').hidden = !admin; if (admin) brancherNettoyage(); $('#carte-acces').hidden = !admin; $('#carte-remplacements').hidden = !admin; if (admin) brancherRemplacements(); $('#carte-comhebdo').hidden = !admin; $('#carte-comhebdo-dest').hidden = !admin; if (admin) brancherComHebdoDest(); if (admin) brancherComHebdo(); document.body.classList.add('mode-cloud'); if (admin) brancherPins(); if (admin) brancherParis(); if (admin) brancherMur(); if (admin) brancherMoment(); if (admin) brancherIddigital(); if (admin) brancherDiffusion(); if (admin) brancherEcrans(); $('#zone-zimbra').hidden = !admin;
     await dossierPret();
     $('#etat-dossier').textContent = '☁️ ' + (p.nom || p.email);
     if (admin) brancherAcces();
@@ -1464,18 +1464,47 @@
   }
   // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay, appliqués par toutes les applis terrain)
   // 29/11/2026 : renvoi de la com hebdo d'un animateur (zimbra-relay)
+  // 27/12/2026 : qui reçoit la com hebdo (animateurs, franchisés, directeurs pays, direction) ; périmètre au choix pour la direction
+  async function brancherComHebdoDest() {
+    const info = t => { $('#comd-info').textContent = t; };
+    const NOMS = { 'direction': 'Direction', 'animateur-reseau': 'Animateurs réseau', 'animateur-terrain': 'Animateurs terrain', 'directeur-pays': 'Directeurs pays', 'franchise': 'Franchisés' };
+    let D;
+    try { const r = await Store.api('/com-hebdo/destinataires'); D = await r.json(); if (!r.ok || !D.ok) throw new Error(D.erreur || r.status); } catch (e) { return info('Liste : ' + e.message); }
+    const multi = (cls, vals, choisis) => `<select multiple size="4" class="${cls}" style="min-width:140px">${vals.map(v => `<option${choisis.includes(v) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+    const ligne = c => `<div class="comd-ligne" data-email="${esc(c.email)}" style="margin:6px 0"><label><input type="checkbox" class="comd-recoit"${c.recoit ? ' checked' : ''}> <b>${esc(c.nom)}</b> <span class="muted">${esc(c.email)}</span></label>`
+      + (c.categorie === 'direction' ? `<div class="comd-perim muted" style="margin:4px 0 0 24px">Périmètre : `
+        + ['Succursale', 'Franchise'].map(t => `<label style="margin-right:8px"><input type="checkbox" class="comd-type" value="${t}"${(c.perim.types || []).includes(t) ? ' checked' : ''}> ${t === 'Succursale' ? 'Succursales' : 'Franchises'}</label>`).join('')
+        + ` · Pays ${multi('comd-pays', D.pays, c.perim.pays || [])} · Groupes ${multi('comd-groupes', D.groupes, c.perim.groupes || [])}</div>` : '') + '</div>';
+    $('#comd-liste').innerHTML = Object.keys(NOMS).map(cat => {
+      const l = D.comptes.filter(c => c.categorie === cat); if (!l.length) return '';
+      const n = l.filter(c => c.recoit).length;
+      return `<details${cat === 'direction' ? ' open' : ''} style="margin:6px 0"><summary style="cursor:pointer"><b>${NOMS[cat]}</b> <span class="muted">· ${n} / ${l.length} reçoivent</span></summary>${l.map(ligne).join('')}</details>`;
+    }).join('');
+    $('#comd-enregistrer').onclick = async () => {
+      const destinataires = {};
+      document.querySelectorAll('#comd-liste .comd-ligne').forEach(el => {
+        const o = { recoit: el.querySelector('.comd-recoit').checked };
+        if (el.querySelector('.comd-perim')) o.perim = { types: [...el.querySelectorAll('.comd-type:checked')].map(x => x.value), pays: [...el.querySelector('.comd-pays').selectedOptions].map(x => x.value), groupes: [...el.querySelector('.comd-groupes').selectedOptions].map(x => x.value) };
+        destinataires[el.dataset.email] = o;
+      });
+      info('Enregistrement…');
+      try { const r = await Store.api('/com-hebdo/destinataires', { method: 'PUT', body: JSON.stringify({ destinataires }) }); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
+        info('Enregistré : appliqué à la prochaine com hebdo (dimanche 15 h).'); } catch (e) { info('Erreur : ' + e.message); }
+    };
+  }
   async function brancherComHebdo() {
     const info = t => { $('#comh-info').textContent = t; };
     // 27/12/2026 : plusieurs animateurs à la fois + le message « réseau complet » d'Olivier ('__RESEAU__')
     const cases = () => [...document.querySelectorAll('#comh-liste input[type=checkbox]')];
     try { const r = await Store.api('/relais/com-hebdo'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
       const ligne = (v, t) => `<label style="display:block"><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`;
-      $('#comh-liste').innerHTML = ligne('__RESEAU__', 'Olivier — réseau complet') + d.ars.map(a => ligne(a, a)).join(''); } catch (e) { info('Liste : ' + e.message); }
+      let autres = []; try { const r2 = await Store.api('/com-hebdo/destinataires'); const d2 = await r2.json(); if (d2.ok) autres = d2.comptes.filter(c => c.recoit && !['animateur-reseau', 'animateur-terrain'].includes(c.categorie)); } catch (e) {}
+      $('#comh-liste').innerHTML = ligne('__RESEAU__', 'Olivier — réseau complet') + d.ars.map(a => ligne(a, a)).join('') + autres.map(c => ligne('__DEST__:' + c.email, c.nom + ' (' + c.categorie.replace('animateur-', 'anim. ').replace('directeur-pays', 'dir. pays') + ')')).join(''); } catch (e) { info('Liste : ' + e.message); }
     $('#comh-tout').onclick = () => cases().forEach(c => { c.checked = true; });
     $('#comh-rien').onclick = () => cases().forEach(c => { c.checked = false; });
     $('#comh-envoyer').onclick = async () => {
       const choix = cases().filter(c => c.checked).map(c => c.value); if (!choix.length) return info('Coche au moins un destinataire.');
-      const nom = v => v === '__RESEAU__' ? 'Olivier (réseau complet)' : v;
+      const nom = v => v === '__RESEAU__' ? 'Olivier (réseau complet)' : v.startsWith('__DEST__:') ? v.slice(9) : v;
       if (!confirm(`Renvoyer la com hebdo de la semaine en cours à : ${choix.map(nom).join(', ')} ?`)) return;
       $('#comh-envoyer').disabled = true; const ok = [], ko = [];
       for (let i = 0; i < choix.length; i++) {

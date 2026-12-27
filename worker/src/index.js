@@ -829,6 +829,29 @@ async function routes(request, env) {
       return json(await env.RELAIS.comHebdoRelancer(b.ar), 200, h);
     } catch (e) { return erreur(e.message, 400, h); }
   }
+  // 27/12/2026 : qui reçoit la com hebdo (administrateurs) — liste de tous les comptes actifs classés par catégorie
+  if (chemin === '/com-hebdo/destinataires') {
+    if (!admin) return erreur('Réservé aux administrateurs', 403, h);
+    if (request.method === 'GET') {
+      const comptes = (await comptesComHebdo(env)).map(({ _perimCompte, _role, ...c }) => c);
+      const ref = ((await lireJSON(env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
+      const uniq = f => [...new Set(ref.map(r => String(r[f] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+      return json({ ok: true, comptes, pays: uniq('pays'), groupes: uniq('groupe') }, 200, h);
+    }
+    if (request.method === 'PUT') {
+      const b = await request.json().catch(() => null);
+      if (!b || typeof b.destinataires !== 'object') return erreur('Données invalides', 400, h);
+      const propre = {}; const liste = l => (Array.isArray(l) ? l : []).map(x => String(x).slice(0, 80)).slice(0, 60);
+      for (const [em, v] of Object.entries(b.destinataires).slice(0, 500)) {
+        const e = String(em).trim().toLowerCase(); if (!e.includes('@')) continue;
+        propre[e] = { recoit: !!(v && v.recoit) };
+        if (v && v.perim) propre[e].perim = { types: liste(v.perim.types).filter(t => t === 'Succursale' || t === 'Franchise'), pays: liste(v.perim.pays), groupes: liste(v.perim.groupes) };
+      }
+      await env.FICHIERS.put('config/com-hebdo.json', JSON.stringify({ destinataires: propre, maj: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
+      return json({ ok: true }, 200, h);
+    }
+    return erreur('Méthode non prise en charge', 405, h);
+  }
   if (chemin === '/relais/remplacements') {
     if (!admin) return erreur('Réservé aux administrateurs', 403, h);
     if (!env.RELAIS) return erreur('Lien interne vers zimbra-relay absent', 500, h);
@@ -937,7 +960,56 @@ export default {
 // ---------- Lien interne pour les autres Workers (zimbra-relay) ----------
 // Accessible uniquement par une liaison de service déclarée dans Cloudflare,
 // jamais depuis internet. Exemple côté zimbra-relay : await env.SUIVI.statsMagasin('101001')
+// 27/12/2026 : destinataires de la com hebdo (config/com-hebdo.json : { destinataires: { email: { recoit, perim } } }).
+// Par défaut : les animateurs (réseau et terrain) reçoivent, comme avant ; les autres non, tant qu'Olivier ne les coche pas.
+// « perim » (types / pays / groupes) n'est pris en compte que pour la catégorie Direction ; les autres ont leur périmètre de compte.
+const CATS_COM_HEBDO = ['direction', 'animateur-reseau', 'animateur-terrain', 'directeur-pays', 'franchise'];
+async function comptesComHebdo(env) {
+  await schema(env);
+  const cfg = ((await lireJSON(env, 'config/com-hebdo.json')) || {}).destinataires || {};
+  const us = (await env.DB.prepare('SELECT email, nom, role, perimetre, actif FROM utilisateurs WHERE actif != 0 ORDER BY nom, email').all()).results;
+  return us.map(u => {
+    let p = {}; try { p = JSON.parse(u.perimetre || '{}'); } catch (e) { p = {}; }
+    const categorie = categoriePerimetre(u.role === 'admin' && !p.categorie ? { ...p, tous: true } : p) || 'direction';
+    const email = String(u.email).trim().toLowerCase(), c = cfg[email] || {};
+    const defaut = categorie === 'animateur-reseau' || categorie === 'animateur-terrain';
+    const perim = categorie === 'direction' ? { types: (c.perim && c.perim.types) || [], pays: (c.perim && c.perim.pays) || [], groupes: (c.perim && c.perim.groupes) || [] } : null;
+    return { email, nom: u.nom || email, categorie: CATS_COM_HEBDO.includes(categorie) ? categorie : 'direction', recoit: c.recoit == null ? defaut : !!c.recoit, defaut, perim, _perimCompte: p, _role: u.role };
+  });
+}
+function libellePerimComHebdo(perim) {
+  if (!perim) return '';
+  const t = (perim.types || []).map(x => x === 'Succursale' ? 'succursales' : x === 'Franchise' ? 'franchises' : x);
+  const parts = [t.length ? t.join(' + ') : 'tous les magasins'];
+  if ((perim.pays || []).length) parts.push('pays : ' + perim.pays.join(', '));
+  if ((perim.groupes || []).length) parts.push('groupe : ' + perim.groupes.join(', '));
+  return parts.join(' · ');
+}
+
 export class SuiviStatsInterne extends WorkerEntrypoint {
+  // Pour zimbra-relay : destinataires de la com hebdo avec leurs codes magasin (périmètre de compte ; choisi pour la direction).
+  async comHebdoDestinataires() {
+    const comptes = await comptesComHebdo(this.env);
+    const actifs = ((await lireJSON(this.env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
+    const terrain = new Set((await this.referentielTerrain()).magasins.map(m => String(m.code)));
+    const out = [];
+    for (const c of comptes) {
+      let codes = [];
+      if (c.recoit) {
+        if (c.categorie === 'direction') {
+          const vide = !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
+          // direction : types seuls = tous les magasins de ce type ; pays / groupes = ces pays / groupes (filtrés par type s'il y en a)
+          const per = vide ? { tous: true } : { tous: !((c.perim.pays || []).length || (c.perim.groupes || []).length), pays: c.perim.pays, groupes: c.perim.groupes, types: c.perim.types };
+          codes = [...codesAutorises(per, actifs)].filter(x => !/A$/.test(x) && terrain.has(x));
+        } else {
+          const r = await this.perimetreTerrain(c.email);
+          codes = r ? r.codes : [];
+        }
+      }
+      out.push({ email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, perimetreLibelle: c.categorie === 'direction' ? libellePerimComHebdo(c.perim) : '' });
+    }
+    return out;
+  }
   async moisDisponibles() {
     await schema(this.env);
     return (await this.env.DB.prepare('SELECT cle FROM mois ORDER BY cle DESC').all()).results.map(r => r.cle);
