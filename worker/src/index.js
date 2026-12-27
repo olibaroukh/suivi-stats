@@ -1004,10 +1004,10 @@ async function comptesComHebdo(env) {
 // Les autres catégories ne sont pas encore générées pour ces mails (cases grisées).
 const MAILS_AUTO = [
   // ar : chaque animateur réseau reçoit SON mail ; reseau : copie « réseau » (mail de tout le réseau, aujourd'hui pour Olivier seul)
-  { id: 'bilan-hebdo', libelle: 'Bilan hebdomadaire', quand: 'dimanche matin', ar: true, reseau: true },
-  { id: 'relance-visite', libelle: 'Relance de visite', quand: 'dimanche matin', ar: true, reseau: true },
+  { id: 'bilan-hebdo', vue: true, libelle: 'Bilan hebdomadaire', quand: 'dimanche matin', ar: true, reseau: true },
+  { id: 'relance-visite', vue: true, libelle: 'Relance de visite', quand: 'dimanche matin', ar: true, reseau: true },
   { id: 'fin-de-mois', libelle: 'Rappel de fin de mois', quand: 'le 25 du mois', ar: true, reseau: true },
-  { id: 'bilan-mensuel', libelle: 'Bilan mensuel', quand: 'le 1er du mois', ar: true, reseau: true },
+  { id: 'bilan-mensuel', vue: true, libelle: 'Bilan mensuel', quand: 'le 1er du mois', ar: true, reseau: true },
   { id: 'rappel-mlme', libelle: 'Rappel Managers Leaders / Magasins d’Excellence', quand: 'début de mois', ar: true, reseau: false },
   { id: 'kaizen-reseau', libelle: 'Kaizen : récap de clôture réseau', quand: 'le 1er du mois', ar: false, reseau: true },
   { id: 'export-eval', libelle: 'Export évaluation équipe', quand: 'le 1er du mois', ar: false, reseau: true },
@@ -1015,7 +1015,8 @@ const MAILS_AUTO = [
 ];
 // Règle d'Olivier (27/12/2026) : un mail « réseau » ne part à une personne de la Direction qu'une fois généré sur SON périmètre.
 // Pas encore fait : seul l'administrateur (réseau complet) peut le recevoir ; les autres cases restent grisées.
-const mailApplicable = (c, t) => (c.categorie === 'animateur-reseau' && t.ar) || (c.categorie === 'direction' && c._role === 'admin' && t.reseau);
+// vue : mail rédigé sur le périmètre de chaque destinataire (franchisés, directeurs pays, direction…) — fait pour les 3 premiers mails.
+const mailApplicable = (c, t) => (c.categorie === 'animateur-reseau' && t.ar) || (c.categorie === 'direction' && c._role === 'admin' && t.reseau) || (!!t.vue && c.categorie !== 'animateur-reseau');
 async function grilleMails(env) {
   const conf = (await lireJSON(env, 'config/com-hebdo.json')) || {}, cm = conf.mails || {};
   const comptes = await comptesComHebdo(env);
@@ -1039,32 +1040,53 @@ function libellePerimComHebdo(perim) {
 
 export class SuiviStatsInterne extends WorkerEntrypoint {
   // Pour zimbra-relay : destinataires de la com hebdo avec leurs codes magasin (périmètre de compte ; choisi pour la direction).
+  // Codes magasin d'un destinataire (périmètre de compte ; choisi pour la direction) + indicateurs de périmètre.
+  async _ligneDest(c, actifs, terrain) {
+    let codes = [];
+    if (c.recoit) {
+      if (c.perim) {
+        const vide = !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
+        // direction : types seuls = tous les magasins de ce type ; pays / groupes = ces pays / groupes (filtrés par type s'il y en a)
+        const per = vide ? { tous: true } : { tous: !((c.perim.pays || []).length || (c.perim.groupes || []).length), pays: c.perim.pays, groupes: c.perim.groupes, types: c.perim.types };
+        codes = [...codesAutorises(per, actifs)].filter(x => !/A$/.test(x) && terrain.has(x));
+        // 27/12/2026 : même pour la direction, jamais au-delà du périmètre de son compte (sauf l'administrateur)
+        if (c._role !== 'admin' && !c.libre) { const r = await this.perimetreTerrain(c.email); if (r) { const ok = new Set((r.codes || []).map(String)); codes = codes.filter(x => ok.has(x)); } }
+      } else {
+        const r = await this.perimetreTerrain(c.email);
+        codes = r ? r.codes : [];
+      }
+    }
+    const reseauComplet = !!c.perim && !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
+    return { email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, reseauComplet, perimetreLibelle: c.perim ? libellePerimComHebdo(c.perim) : '' };
+  }
   async comHebdoDestinataires() {
     const comptes = await comptesComHebdo(this.env);
     const actifs = ((await lireJSON(this.env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
     const terrain = new Set((await this.referentielTerrain()).magasins.map(m => String(m.code)));
     const out = [];
-    for (const c of comptes) {
-      let codes = [];
-      if (c.recoit) {
-        if (c.perim) {
-          const vide = !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
-          // direction : types seuls = tous les magasins de ce type ; pays / groupes = ces pays / groupes (filtrés par type s'il y en a)
-          const per = vide ? { tous: true } : { tous: !((c.perim.pays || []).length || (c.perim.groupes || []).length), pays: c.perim.pays, groupes: c.perim.groupes, types: c.perim.types };
-          codes = [...codesAutorises(per, actifs)].filter(x => !/A$/.test(x) && terrain.has(x));
-        } else {
-          const r = await this.perimetreTerrain(c.email);
-          codes = r ? r.codes : [];
-        }
-      }
-      const reseauComplet = !!c.perim && !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
-      out.push({ email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, reseauComplet, perimetreLibelle: c.perim ? libellePerimComHebdo(c.perim) : '' });
-    }
+    for (const c of comptes) out.push(await this._ligneDest(c, actifs, terrain));
     return out;
   }
   // Pour zimbra-relay : qui reçoit le mail automatique « typeId » (bilan-hebdo, relance-visite, fin-de-mois, bilan-mensuel).
   async mailsDestinataires(typeId) {
-    return (await grilleMails(this.env)).map(l => ({ email: l.email, nom: l.nom, categorie: l.categorie, recoit: !!(l.cases[typeId] && l.cases[typeId].recoit) }));
+    const grille = await grilleMails(this.env);
+    const type = MAILS_AUTO.find(t => t.id === typeId) || {};
+    const comptes = await comptesComHebdo(this.env);
+    const actifs = ((await lireJSON(this.env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
+    const terrain = new Set((await this.referentielTerrain()).magasins.map(m => String(m.code)));
+    const out = [];
+    for (const l of grille) {
+      const recoit = !!(l.cases[typeId] && l.cases[typeId].recoit), c = comptes.find(x => x.email === l.email);
+      // mode : ar = son propre mail d'animateur ; reseau = copie du mail de tout le réseau (admin sans périmètre choisi) ; vue = mail rédigé sur son périmètre
+      let mode = 'ar', extra = {};
+      if (l.categorie !== 'animateur-reseau') {
+        // l'administrateur (Olivier) garde le mail réseau complet ; le périmètre choisi pour lui ne vaut que pour la com hebdo
+        mode = (c && c._role === 'admin' && l.categorie === 'direction') ? 'reseau' : 'vue';
+        if (mode === 'vue' && recoit && type.vue) { const d = await this._ligneDest({ ...c, recoit: true }, actifs, terrain); extra = { codes: d.codes, perimetreLibelle: d.perimetreLibelle }; }
+      }
+      out.push({ email: l.email, nom: l.nom, categorie: l.categorie, recoit, mode, ...extra });
+    }
+    return out;
   }
   async moisDisponibles() {
     await schema(this.env);
