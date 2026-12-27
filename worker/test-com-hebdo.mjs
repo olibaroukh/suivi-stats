@@ -88,7 +88,8 @@ assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'leslie@oc.fr').r
 assert.equal((await mk('rappel-mlme')).find(x => x.email === 'leslie@oc.fr').recoit, true);
 assert.equal((await mk('rappel-mlme')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, false, 'pas de copie réseau pour ce mail');
 cfg = { destinataires: {}, mails: { 'sacha@oc.fr': { 'export-eval': true } } };
-assert.equal((await mk('export-eval')).find(x => x.email === 'sacha@oc.fr').recoit, false, 'direction non admin : tant que le périmètre n\'est pas géré, rien');
+{ const e = (await mk('export-eval')).find(x => x.email === 'sacha@oc.fr'); assert.equal(e.recoit, true, 'direction : export sur son périmètre'); assert.equal(e.mode, 'vue'); assert.deepEqual(e.codes, ['247001']); }
+assert.equal((await mk('obs-fin-journee')).find(x => x.email === 'sacha@oc.fr').recoit, false, 'mail pas encore rédigé sur périmètre : rien');
 // profil ajouté à la main avec l'adresse d'un administrateur de l'environnement : un seul exemplaire (l'admin)
 cfg = { destinataires: {}, ajoutes: { 'olivier.baroukh@oc.fr': { nom: 'Olivier', categorie: 'direction' } } };
 assert.equal((await s.comHebdoDestinataires()).filter(x => x.email === 'olivier.baroukh@oc.fr').length, 1, 'pas de doublon admin / profil libre');
