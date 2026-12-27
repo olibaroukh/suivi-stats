@@ -1510,16 +1510,33 @@
     dessiner();
     // 27/12/2026 : grille personne × mail automatique ; les animateurs et la direction sont les seuls concernés pour l'instant
     const TYPES = D.mailsTypes || [];
+    // 27/12/2026 : catégories repliables (franchisés nombreux) + filtre par nom ; par défaut les catégories de plus de 8 personnes sont repliées
+    const GRILLE_PLIEES = new Set(); let grilleInit = false, grilleFiltre = '';
     const dessinerGrille = () => {
-      const lignes = Object.keys(NOMS).flatMap(cat => D.comptes.filter(c => c.categorie === cat).map(c => ({ c, l: (D.mails || []).find(x => x.email === c.email) })));
-      let derniere = '';
-      $('#comd-grille').innerHTML = '<table class="tableau"><thead><tr><th>Personne</th><th>Com hebdo<br><span class="muted">dimanche 15 h</span></th>' + TYPES.map(t => `<th title="${esc(t.quand)}">${esc(t.libelle)}<br><span class="muted">${esc(t.quand)}</span></th>`).join('') + '</tr></thead><tbody>'
-        + lignes.map(({ c, l }) => {
-          const tete = c.categorie !== derniere ? `<tr><td colspan="${TYPES.length + 2}" style="background:#f3efec"><b>${NOMS[c.categorie]}</b></td></tr>` : ''; derniere = c.categorie;
-          return tete + `<tr data-email="${esc(c.email)}"><td><b>${esc(c.nom)}</b></td><td style="text-align:center"><input type="checkbox" class="comd-mail-com"${c.recoit ? ' checked' : ''}></td>`
+      const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const cats = Object.keys(NOMS).filter(cat => D.comptes.some(c => c.categorie === cat));
+      if (!grilleInit) { grilleInit = true; cats.forEach(cat => { if (D.comptes.filter(c => c.categorie === cat).length > 8) GRILLE_PLIEES.add(cat); }); }
+      const f = norm(grilleFiltre.trim());
+      const nbCol = TYPES.length + 2;
+      const corps = cats.map(cat => {
+        const tous = D.comptes.filter(c => c.categorie === cat), vus = f ? tous.filter(c => norm(c.nom).includes(f) || norm(c.email).includes(f)) : tous;
+        if (f && !vus.length) return '';
+        const pliee = !f && GRILLE_PLIEES.has(cat);
+        const tete = `<tr class="comd-cat" data-cat="${esc(cat)}" style="cursor:pointer"><td colspan="${nbCol}" style="background:#f3efec"><b>${pliee ? '▸' : '▾'} ${NOMS[cat]}</b> <span class="muted">· ${tous.filter(c => c.recoit).length} / ${tous.length} reçoivent la com hebdo${f ? ` · ${vus.length} trouvé(s)` : ''}</span></td></tr>`;
+        if (pliee) return tete;
+        return tete + vus.map(c => {
+          const l = (D.mails || []).find(x => x.email === c.email);
+          return `<tr data-email="${esc(c.email)}"><td><b>${esc(c.nom)}</b></td><td style="text-align:center"><input type="checkbox" class="comd-mail-com"${c.recoit ? ' checked' : ''}></td>`
             + TYPES.map(t => { const x = (l && l.cases[t.id]) || {}; return `<td style="text-align:center"><input type="checkbox" class="comd-mail" data-type="${esc(t.id)}"${x.recoit ? ' checked' : ''}${x.applicable ? '' : ' disabled'}></td>`; }).join('') + '</tr>';
-        }).join('') + '</tbody></table>';
+        }).join('');
+      }).join('');
+      $('#comd-grille').innerHTML = '<div style="margin:0 0 6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="search" id="comd-filtre" placeholder="Filtrer par nom ou e-mail" value="' + esc(grilleFiltre) + '" style="min-width:200px"> <button type="button" id="comd-replier">Tout replier</button> <button type="button" id="comd-deplier">Tout déplier</button></div>'
+        + '<table class="tableau"><thead><tr><th>Personne</th><th>Com hebdo<br><span class="muted">dimanche 15 h</span></th>' + TYPES.map(t => `<th title="${esc(t.quand)}">${esc(t.libelle)}<br><span class="muted">${esc(t.quand)}</span></th>`).join('') + '</tr></thead><tbody>' + corps + '</tbody></table>';
       $('#comd-grille').querySelectorAll('.comd-mail-com').forEach(x => { x.onchange = () => { collecter(); collecterGrille(); dessiner(); dessinerGrille(); }; });
+      $('#comd-grille').querySelectorAll('.comd-cat').forEach(tr => { tr.onclick = () => { collecterGrille(); const cat = tr.dataset.cat; if (GRILLE_PLIEES.has(cat)) GRILLE_PLIEES.delete(cat); else GRILLE_PLIEES.add(cat); dessinerGrille(); }; });
+      $('#comd-replier').onclick = () => { collecterGrille(); cats.forEach(cat => GRILLE_PLIEES.add(cat)); grilleFiltre = ''; dessinerGrille(); };
+      $('#comd-deplier').onclick = () => { collecterGrille(); GRILLE_PLIEES.clear(); dessinerGrille(); };
+      const fi = $('#comd-filtre'); fi.oninput = () => { collecterGrille(); grilleFiltre = fi.value; const pos = fi.selectionStart; dessinerGrille(); const n = $('#comd-filtre'); n.focus(); n.setSelectionRange(pos, pos); };
     };
     const collecterGrille = () => document.querySelectorAll('#comd-grille tr[data-email]').forEach(tr => {
       const c = D.comptes.find(x => x.email === tr.dataset.email); if (c) c.recoit = tr.querySelector('.comd-mail-com').checked;
