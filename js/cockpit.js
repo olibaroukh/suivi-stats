@@ -2,6 +2,7 @@
  * Les données viennent de la photo du mois (cumul depuis le 1er janvier) ; N-1 = même période de l'année précédente. */
 (function (root) {
   'use strict';
+  // 27/12/2026 : republication (cockpits « Franchisé – nom » à plusieurs groupes, voir version 2026.12.27-10)
 
   const DEVISE_SYM = { 'Euro': '€', 'Shekel': '₪', 'Franc Suisse': 'CHF', 'Livre Sterling': '£', 'Dollars Canadien': '$', 'Dolard': '$' };
   // Taux de conversion vers l'euro pour les totaux multi-devises (modifiables dans Réglages)
