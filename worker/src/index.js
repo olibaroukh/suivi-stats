@@ -1211,7 +1211,12 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
       const o = personnes[k] = personnes[k] || { matricule: k, prenom: pe.prenom || '', nom: pe.nom || '', poste: pe.poste || '', famille: pe.famille || '', entree: pe.entree || null, codes: [], stats: sv[k] || pe.s || null };
       if (!o.codes.includes(code)) o.codes.push(code);
     }
-    return { mois: m, annee: photo.annee || null, magasins, personnes };
+    // 27/12/2026 : OC Mobile succursales (camions) : exclus des applis terrain, mais comptés dans l'entretien annuel
+    // (un collaborateur par camion, aussi rattaché à un magasin). On expose leurs codes pour zimbra-relay.
+    const ref = (await lireJSON(this.env, 'config/referentiel.json')) || [];
+    const ocm = ref.filter(r => r.actif === 'Oui' && r.nature === 'Camion' && r.type === 'Succursale' && r.code != null)
+      .map(r => ({ code: String(r.code), libelle: r.libelleBilans || r.magasin || '' }));
+    return { mois: m, annee: photo.annee || null, magasins, personnes, ocm };
   }
   // Export RH déposé par zimbra-relay quand Olivier l'importe dans bilan-passage (un seul dépôt par mois).
   // Seules les colonnes utiles sont gardées ; fichier privé (administrateurs).
