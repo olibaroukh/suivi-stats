@@ -384,8 +384,11 @@
       </div>
       <div class="carte" id="carte-comhebdo-dest" hidden>
         <h2>Qui reçoit la com hebdo ?</h2>
-        <p class="muted">Coche les personnes qui reçoivent la com hebdo le dimanche. Chacune reçoit un message sur <b>son</b> périmètre (animateurs : leurs magasins, avec les remplacements temporaires ; franchisés et directeurs pays : leur périmètre de compte). Pour la <b>direction</b> (toi, Sacha, Cécilia…), tu choisis le périmètre : types de magasins, pays, groupes (pays OU groupes, restreints au type choisi ; rien de choisi = tout le réseau). Les animateurs sont cochés par défaut.</p>
+        <p class="muted">Coche les personnes qui reçoivent la com hebdo le dimanche. Chacune reçoit un message sur <b>son</b> périmètre (animateurs : leurs magasins, avec les remplacements temporaires ; franchisés et directeurs pays : leur périmètre de compte). Pour la <b>direction</b> (toi, Sacha, Cécilia…), tu choisis le périmètre : types de magasins, pays, groupes (pays OU groupes, restreints au type choisi ; rien de choisi = tout le réseau). Les animateurs et ton profil administrateur sont cochés par défaut. Tu peux aussi ajouter un profil sans compte (il choisit alors son périmètre comme la direction).</p>
         <div id="comd-liste"></div>
+        <details style="margin:8px 0"><summary style="cursor:pointer"><b>Ajouter un profil</b> <span class="muted">(personne sans compte « Accès des équipes »)</span></summary>
+          <div class="ligne-outils" style="margin-top:6px"><input id="comd-nouv-nom" placeholder="Nom" style="width:160px"><input id="comd-nouv-email" placeholder="e-mail" style="width:220px"><select id="comd-nouv-cat"><option value="direction">Direction</option><option value="franchise">Franchisé</option><option value="directeur-pays">Directeur pays</option><option value="animateur-reseau">Animateur réseau</option><option value="animateur-terrain">Animateur terrain</option></select><button id="comd-ajouter">Ajouter</button></div>
+        </details>
         <div class="ligne-outils"><button class="primaire" id="comd-enregistrer">Enregistrer</button><span class="muted" id="comd-info"></span></div>
       </div>
       <div class="carte" id="carte-comhebdo" hidden>

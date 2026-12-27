@@ -19,6 +19,7 @@ const users = [
 let cfg = { destinataires: { 'vanessa@oc.fr': { recoit: true }, 'sacha@oc.fr': { recoit: true, perim: { types: ['Franchise'], pays: [], groupes: [] } },
   'cecilia@oc.fr': { recoit: true, perim: { types: [], pays: ['ESPAGNE'], groupes: [] } }, 'olivier@oc.fr': { recoit: true, perim: { types: ['Succursale'], pays: ['FRANCE'], groupes: [] } } } };
 const fichiers = { 'config/referentiel.json': ref, get 'config/com-hebdo.json'() { return cfg; } };
+globalThis.__cfg = () => cfg;
 const env = {
   FICHIERS: { get: async k => fichiers[k] ? { json: async () => fichiers[k] } : null, put: async (k, v) => { fichiers[k] = JSON.parse(v); } },
   DB: { batch: async () => [], prepare: sql => ({ _a: [], bind(...a) { this._a = a; return this; },
@@ -41,4 +42,18 @@ cfg = { destinataires: {} };
 const l2 = await s.comHebdoDestinataires();
 assert.equal(l2.find(x => x.email === 'vanessa@oc.fr').recoit, false, 'franchisée : décochée par défaut');
 assert.equal(l2.find(x => x.email === 'sacha@oc.fr').codes.length, 0);
+// Olivier (admin, direction) : coché par défaut, réseau complet tant qu'aucun périmètre n'est choisi
+const o2 = l2.find(x => x.email === 'olivier@oc.fr');
+assert.equal(o2.recoit, true, 'admin : coché par défaut'); assert.equal(o2.reseauComplet, true); assert.equal(o2.codes.length, 4);
+// périmètre choisi pour Olivier → plus « réseau complet », seulement ce périmètre
+cfg = { destinataires: { 'olivier@oc.fr': { recoit: true, perim: { types: ['Succursale'], pays: ['FRANCE'], groupes: [] } } } };
+const o3 = (await s.comHebdoDestinataires()).find(x => x.email === 'olivier@oc.fr');
+assert.equal(o3.reseauComplet, false); assert.deepEqual(o3.codes.sort(), ['1001', '1002']);
+// profil ajouté à la main (sans compte) : périmètre au choix, reçoit
+cfg = { destinataires: { 'ext@x.fr': { recoit: true, perim: { types: [], pays: ['ESPAGNE'], groupes: [] } } }, ajoutes: { 'ext@x.fr': { nom: 'Externe', categorie: 'directeur-pays' } } };
+const e = (await s.comHebdoDestinataires()).find(x => x.email === 'ext@x.fr');
+assert.ok(e, 'profil ajouté présent'); assert.equal(e.categorie, 'directeur-pays'); assert.deepEqual(e.codes, ['7001']); assert.equal(e.reseauComplet, false);
+// un profil ajouté dont l'adresse a déjà un compte est ignoré (le compte prime)
+cfg = { destinataires: {}, ajoutes: { 'leslie@oc.fr': { nom: 'Doublon', categorie: 'direction' } } };
+assert.equal((await s.comHebdoDestinataires()).filter(x => x.email === 'leslie@oc.fr').length, 1);
 console.log('com-hebdo destinataires : OK');

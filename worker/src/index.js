@@ -841,13 +841,17 @@ async function routes(request, env) {
     if (request.method === 'PUT') {
       const b = await request.json().catch(() => null);
       if (!b || typeof b.destinataires !== 'object') return erreur('Données invalides', 400, h);
-      const propre = {}; const liste = l => (Array.isArray(l) ? l : []).map(x => String(x).slice(0, 80)).slice(0, 60);
+      const propre = {}, ajoutes = {}; const liste = l => (Array.isArray(l) ? l : []).map(x => String(x).slice(0, 80)).slice(0, 60);
       for (const [em, v] of Object.entries(b.destinataires).slice(0, 500)) {
         const e = String(em).trim().toLowerCase(); if (!e.includes('@')) continue;
         propre[e] = { recoit: !!(v && v.recoit) };
         if (v && v.perim) propre[e].perim = { types: liste(v.perim.types).filter(t => t === 'Succursale' || t === 'Franchise'), pays: liste(v.perim.pays), groupes: liste(v.perim.groupes) };
       }
-      await env.FICHIERS.put('config/com-hebdo.json', JSON.stringify({ destinataires: propre, maj: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
+      for (const [em, a] of Object.entries(b.ajoutes || {}).slice(0, 100)) {
+        const e = String(em).trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) continue;
+        ajoutes[e] = { nom: String((a && a.nom) || e).slice(0, 80), categorie: a && CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' };
+      }
+      await env.FICHIERS.put('config/com-hebdo.json', JSON.stringify({ destinataires: propre, ajoutes, maj: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
       return json({ ok: true }, 200, h);
     }
     return erreur('Méthode non prise en charge', 405, h);
@@ -966,15 +970,20 @@ export default {
 const CATS_COM_HEBDO = ['direction', 'animateur-reseau', 'animateur-terrain', 'directeur-pays', 'franchise'];
 async function comptesComHebdo(env) {
   await schema(env);
-  const cfg = ((await lireJSON(env, 'config/com-hebdo.json')) || {}).destinataires || {};
+  const conf = (await lireJSON(env, 'config/com-hebdo.json')) || {}, cfg = conf.destinataires || {}, ajoutes = conf.ajoutes || {};
   const us = (await env.DB.prepare('SELECT email, nom, role, perimetre, actif FROM utilisateurs WHERE actif != 0 ORDER BY nom, email').all()).results;
-  return us.map(u => {
+  const connus = new Set(us.map(u => String(u.email).trim().toLowerCase()));
+  // Profils ajoutés à la main (personne sans compte « Accès des équipes ») : périmètre toujours au choix
+  const libres = Object.entries(ajoutes).filter(([em]) => !connus.has(em)).map(([em, a]) => ({ email: em, nom: a.nom || em, role: 'lecteur', perimetre: JSON.stringify({ categorie: CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' }), actif: 1, libre: true }));
+  return [...us, ...libres].map(u => {
     let p = {}; try { p = JSON.parse(u.perimetre || '{}'); } catch (e) { p = {}; }
     const categorie = categoriePerimetre(u.role === 'admin' && !p.categorie ? { ...p, tous: true } : p) || 'direction';
     const email = String(u.email).trim().toLowerCase(), c = cfg[email] || {};
-    const defaut = categorie === 'animateur-reseau' || categorie === 'animateur-terrain';
-    const perim = categorie === 'direction' ? { types: (c.perim && c.perim.types) || [], pays: (c.perim && c.perim.pays) || [], groupes: (c.perim && c.perim.groupes) || [] } : null;
-    return { email, nom: u.nom || email, categorie: CATS_COM_HEBDO.includes(categorie) ? categorie : 'direction', recoit: c.recoit == null ? defaut : !!c.recoit, defaut, perim, _perimCompte: p, _role: u.role };
+    // animateurs et administrateur (Olivier) cochés par défaut : même comportement qu'avant ; les autres sont à cocher
+    const defaut = categorie === 'animateur-reseau' || categorie === 'animateur-terrain' || (u.role === 'admin' && categorie === 'direction');
+    const choixPerim = categorie === 'direction' || !!u.libre;
+    const perim = choixPerim ? { types: (c.perim && c.perim.types) || [], pays: (c.perim && c.perim.pays) || [], groupes: (c.perim && c.perim.groupes) || [] } : null;
+    return { email, nom: u.nom || email, categorie: CATS_COM_HEBDO.includes(categorie) ? categorie : 'direction', recoit: c.recoit == null ? defaut : !!c.recoit, defaut, perim, libre: !!u.libre, _perimCompte: p, _role: u.role };
   });
 }
 function libellePerimComHebdo(perim) {
@@ -996,7 +1005,7 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     for (const c of comptes) {
       let codes = [];
       if (c.recoit) {
-        if (c.categorie === 'direction') {
+        if (c.perim) {
           const vide = !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
           // direction : types seuls = tous les magasins de ce type ; pays / groupes = ces pays / groupes (filtrés par type s'il y en a)
           const per = vide ? { tous: true } : { tous: !((c.perim.pays || []).length || (c.perim.groupes || []).length), pays: c.perim.pays, groupes: c.perim.groupes, types: c.perim.types };
@@ -1006,7 +1015,8 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
           codes = r ? r.codes : [];
         }
       }
-      out.push({ email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, perimetreLibelle: c.categorie === 'direction' ? libellePerimComHebdo(c.perim) : '' });
+      const reseauComplet = !!c.perim && !((c.perim.types || []).length || (c.perim.pays || []).length || (c.perim.groupes || []).length);
+      out.push({ email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, reseauComplet, perimetreLibelle: c.perim ? libellePerimComHebdo(c.perim) : '' });
     }
     return out;
   }
