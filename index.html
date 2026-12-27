@@ -384,8 +384,9 @@
       </div>
       <div class="carte" id="carte-comhebdo" hidden>
         <h2>Com hebdo des animateurs</h2>
-        <p class="muted">La com hebdo part automatiquement le dimanche à 15 h. Si celle d’un animateur n’est pas partie (rapport « coms non envoyées »), renvoie-la ici : elle est régénérée pour la semaine en cours puis envoyée à l’animateur.</p>
-        <div class="ligne-outils"><select id="comh-ar"><option value="">Animateur…</option></select><button class="primaire" id="comh-envoyer">Renvoyer la com hebdo</button><span class="muted" id="comh-info"></span></div>
+        <p class="muted">La com hebdo part automatiquement le dimanche à 15 h. Si celle d’un animateur n’est pas partie (rapport « coms non envoyées »), renvoie-la ici : coche un ou plusieurs animateurs (et « Olivier — réseau complet » pour ton propre message) ; chaque com est régénérée pour la semaine en cours puis envoyée.</p>
+        <div id="comh-liste" style="margin:8px 0; columns:2; max-width:560px"></div>
+        <div class="ligne-outils"><button class="lien" id="comh-tout">Tout cocher</button><button class="lien" id="comh-rien">Tout décocher</button><button class="primaire" id="comh-envoyer">Renvoyer la sélection</button><span class="muted" id="comh-info"></span></div>
       </div>
       <div class="carte" id="carte-remplacements" hidden>
         <h2>Remplacements d’animateurs</h2>
