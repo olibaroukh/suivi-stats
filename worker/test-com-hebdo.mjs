@@ -84,7 +84,7 @@ assert.equal(lA.filter(x => x.email === 'olivier@oc.fr').length, 1, 'admin avec 
 // nouveaux mails : réservés à l'admin pour les mails réseau ; rappel MLME = animateurs réseau seulement
 const mk = async t => (await s.mailsDestinataires(t));
 assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, true);
-assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'leslie@oc.fr').recoit, false, 'AR : pas de mail réseau');
+assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'leslie@oc.fr').recoit, true, 'AR : son récap Kaizen'); assert.equal((await mk('export-eval')).find(x => x.email === 'leslie@oc.fr').mode, 'ar');
 assert.equal((await mk('rappel-mlme')).find(x => x.email === 'leslie@oc.fr').recoit, true);
 assert.equal((await mk('rappel-mlme')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, false, 'pas de copie réseau pour ce mail');
 cfg = { destinataires: {}, mails: { 'sacha@oc.fr': { 'export-eval': true } } };

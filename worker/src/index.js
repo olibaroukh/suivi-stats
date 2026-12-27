@@ -1009,8 +1009,8 @@ const MAILS_AUTO = [
   { id: 'fin-de-mois', libelle: 'Rappel de fin de mois', quand: 'le 25 du mois', ar: true, reseau: true },
   { id: 'bilan-mensuel', vue: true, libelle: 'Bilan mensuel', quand: 'le 1er du mois', ar: true, reseau: true },
   { id: 'rappel-mlme', libelle: 'Rappel Managers Leaders / Magasins d’Excellence', quand: 'début de mois', ar: true, reseau: false },
-  { id: 'kaizen-reseau', vue: true, libelle: 'Kaizen : récap de clôture réseau', quand: 'le 1er du mois', ar: false, reseau: true },
-  { id: 'export-eval', vue: true, libelle: 'Export évaluation équipe', quand: 'le 1er du mois', ar: false, reseau: true },
+  { id: 'kaizen-reseau', vue: true, libelle: 'Kaizen : récap de clôture', quand: 'le 1er du mois', ar: true, reseau: true },
+  { id: 'export-eval', vue: true, libelle: 'Export évaluation équipe', quand: 'le 1er du mois', ar: true, reseau: true },
   { id: 'obs-fin-journee', libelle: 'Observations terrain (copie de fin de journée)', quand: 'à chaque clôture de journée', ar: false, reseau: true },
 ];
 // Règle d'Olivier (27/12/2026) : un mail « réseau » ne part à une personne de la Direction qu'une fois généré sur SON périmètre.
