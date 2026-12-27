@@ -982,7 +982,8 @@ async function comptesComHebdo(env) {
   const us = (await env.DB.prepare('SELECT email, nom, role, perimetre, actif FROM utilisateurs WHERE actif != 0 ORDER BY nom, email').all()).results;
   const connus = new Set(us.map(u => String(u.email).trim().toLowerCase()));
   // Profils ajoutés à la main (personne sans compte « Accès des équipes ») : périmètre toujours au choix
-  const libres = Object.entries(ajoutes).filter(([em]) => !connus.has(em)).map(([em, a]) => ({ email: em, nom: a.nom || em, role: 'lecteur', perimetre: JSON.stringify({ categorie: CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' }), actif: 1, libre: true }));
+  const adminsEnv = String(env.ADMINS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+  const libres = Object.entries(ajoutes).filter(([em]) => !connus.has(em) && !adminsEnv.includes(em)).map(([em, a]) => ({ email: em, nom: a.nom || em, role: 'lecteur', perimetre: JSON.stringify({ categorie: CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' }), actif: 1, libre: true }));
   // Administrateurs déclarés dans l'environnement (variable ADMINS) : pas de ligne dans « Accès des équipes », mais ils existent bien
   const admins = String(env.ADMINS || '').toLowerCase().split(',').map(x => x.trim()).filter(x => x.includes('@') && !connus.has(x))
     .map(em => ({ email: em, nom: em.split('@')[0].split(/[._-]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ').toUpperCase().replace(/^(\S+) /, (m0, f) => f.charAt(0) + f.slice(1).toLowerCase() + ' '), role: 'admin', perimetre: '{"tous":true}', actif: 1 }));
