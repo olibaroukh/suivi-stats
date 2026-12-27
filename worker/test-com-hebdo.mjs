@@ -89,4 +89,7 @@ assert.equal((await mk('rappel-mlme')).find(x => x.email === 'leslie@oc.fr').rec
 assert.equal((await mk('rappel-mlme')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, false, 'pas de copie réseau pour ce mail');
 cfg = { destinataires: {}, mails: { 'sacha@oc.fr': { 'export-eval': true } } };
 assert.equal((await mk('export-eval')).find(x => x.email === 'sacha@oc.fr').recoit, false, 'direction non admin : tant que le périmètre n\'est pas géré, rien');
+// profil ajouté à la main avec l'adresse d'un administrateur de l'environnement : un seul exemplaire (l'admin)
+cfg = { destinataires: {}, ajoutes: { 'olivier.baroukh@oc.fr': { nom: 'Olivier', categorie: 'direction' } } };
+assert.equal((await s.comHebdoDestinataires()).filter(x => x.email === 'olivier.baroukh@oc.fr').length, 1, 'pas de doublon admin / profil libre');
 console.log('com-hebdo destinataires : OK');
