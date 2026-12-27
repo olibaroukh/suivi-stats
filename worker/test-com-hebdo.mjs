@@ -72,7 +72,21 @@ assert.equal(mp('sacha@oc.fr').recoit, false, 'direction non admin : décochée 
 cfg = { destinataires: {}, mails: { 'leslie@oc.fr': { 'bilan-hebdo': false }, 'sacha@oc.fr': { 'bilan-hebdo': true }, 'vanessa@oc.fr': { 'bilan-hebdo': true } } };
 m = await s.mailsDestinataires('bilan-hebdo');
 assert.equal(mp('leslie@oc.fr').recoit, false, 'décoché');
-assert.equal(mp('sacha@oc.fr').recoit, true, 'copie réseau cochée');
+assert.equal(mp('sacha@oc.fr').recoit, false, 'direction non admin : mail réseau pas encore généré sur son périmètre');
 assert.equal(mp('vanessa@oc.fr').recoit, false, 'franchisée : pas encore de bilan pour elle, case sans effet');
 assert.equal((await s.mailsDestinataires('relance-visite')).find(x => x.email === 'leslie@oc.fr').recoit, true, 'autre type inchangé');
+// administrateur déclaré seulement dans l'environnement (ADMINS) : présent dans la liste, direction, coché, copie réseau
+env.ADMINS = 'olivier.baroukh@oc.fr, olivier@oc.fr'; cfg = { destinataires: {} };
+const lA = await s.comHebdoDestinataires();
+const ob = lA.find(x => x.email === 'olivier.baroukh@oc.fr');
+assert.ok(ob, 'admin sans compte présent'); assert.equal(ob.categorie, 'direction'); assert.equal(ob.recoit, true); assert.equal(ob.nom, 'Olivier BAROUKH');
+assert.equal(lA.filter(x => x.email === 'olivier@oc.fr').length, 1, 'admin avec compte : pas de doublon');
+// nouveaux mails : réservés à l'admin pour les mails réseau ; rappel MLME = animateurs réseau seulement
+const mk = async t => (await s.mailsDestinataires(t));
+assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, true);
+assert.equal((await mk('kaizen-reseau')).find(x => x.email === 'leslie@oc.fr').recoit, false, 'AR : pas de mail réseau');
+assert.equal((await mk('rappel-mlme')).find(x => x.email === 'leslie@oc.fr').recoit, true);
+assert.equal((await mk('rappel-mlme')).find(x => x.email === 'olivier.baroukh@oc.fr').recoit, false, 'pas de copie réseau pour ce mail');
+cfg = { destinataires: {}, mails: { 'sacha@oc.fr': { 'export-eval': true } } };
+assert.equal((await mk('export-eval')).find(x => x.email === 'sacha@oc.fr').recoit, false, 'direction non admin : tant que le périmètre n\'est pas géré, rien');
 console.log('com-hebdo destinataires : OK');

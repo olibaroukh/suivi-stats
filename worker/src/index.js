@@ -983,7 +983,10 @@ async function comptesComHebdo(env) {
   const connus = new Set(us.map(u => String(u.email).trim().toLowerCase()));
   // Profils ajoutés à la main (personne sans compte « Accès des équipes ») : périmètre toujours au choix
   const libres = Object.entries(ajoutes).filter(([em]) => !connus.has(em)).map(([em, a]) => ({ email: em, nom: a.nom || em, role: 'lecteur', perimetre: JSON.stringify({ categorie: CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' }), actif: 1, libre: true }));
-  return [...us, ...libres].map(u => {
+  // Administrateurs déclarés dans l'environnement (variable ADMINS) : pas de ligne dans « Accès des équipes », mais ils existent bien
+  const admins = String(env.ADMINS || '').toLowerCase().split(',').map(x => x.trim()).filter(x => x.includes('@') && !connus.has(x))
+    .map(em => ({ email: em, nom: em.split('@')[0].split(/[._-]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ').toUpperCase().replace(/^(\S+) /, (m0, f) => f.charAt(0) + f.slice(1).toLowerCase() + ' '), role: 'admin', perimetre: '{"tous":true}', actif: 1 }));
+  return [...admins, ...us, ...libres].map(u => {
     let p = {}; try { p = JSON.parse(u.perimetre || '{}'); } catch (e) { p = {}; }
     const categorie = categoriePerimetre(u.role === 'admin' && !p.categorie ? { ...p, tous: true } : p) || 'direction';
     const email = String(u.email).trim().toLowerCase(), c = cfg[email] || {};
@@ -999,19 +1002,26 @@ async function comptesComHebdo(env) {
 // Format AR (animateur réseau) : la case cochée = la personne reçoit SON mail ; Direction : la case cochée = elle reçoit la copie réseau.
 // Les autres catégories ne sont pas encore générées pour ces mails (cases grisées).
 const MAILS_AUTO = [
-  { id: 'bilan-hebdo', libelle: 'Bilan hebdomadaire', quand: 'dimanche matin' },
-  { id: 'relance-visite', libelle: 'Relance de visite', quand: 'dimanche matin' },
-  { id: 'fin-de-mois', libelle: 'Rappel de fin de mois', quand: 'le 25 du mois' },
-  { id: 'bilan-mensuel', libelle: 'Bilan mensuel', quand: 'le 1er du mois' },
+  // ar : chaque animateur réseau reçoit SON mail ; reseau : copie « réseau » (mail de tout le réseau, aujourd'hui pour Olivier seul)
+  { id: 'bilan-hebdo', libelle: 'Bilan hebdomadaire', quand: 'dimanche matin', ar: true, reseau: true },
+  { id: 'relance-visite', libelle: 'Relance de visite', quand: 'dimanche matin', ar: true, reseau: true },
+  { id: 'fin-de-mois', libelle: 'Rappel de fin de mois', quand: 'le 25 du mois', ar: true, reseau: true },
+  { id: 'bilan-mensuel', libelle: 'Bilan mensuel', quand: 'le 1er du mois', ar: true, reseau: true },
+  { id: 'rappel-mlme', libelle: 'Rappel Managers Leaders / Magasins d’Excellence', quand: 'début de mois', ar: true, reseau: false },
+  { id: 'kaizen-reseau', libelle: 'Kaizen : récap de clôture réseau', quand: 'le 1er du mois', ar: false, reseau: true },
+  { id: 'export-eval', libelle: 'Export évaluation équipe', quand: 'le 1er du mois', ar: false, reseau: true },
+  { id: 'obs-fin-journee', libelle: 'Observations terrain (copie de fin de journée)', quand: 'à chaque clôture de journée', ar: false, reseau: true },
 ];
-const mailApplicable = categorie => categorie === 'animateur-reseau' || categorie === 'direction';
+// Règle d'Olivier (27/12/2026) : un mail « réseau » ne part à une personne de la Direction qu'une fois généré sur SON périmètre.
+// Pas encore fait : seul l'administrateur (réseau complet) peut le recevoir ; les autres cases restent grisées.
+const mailApplicable = (c, t) => (c.categorie === 'animateur-reseau' && t.ar) || (c.categorie === 'direction' && c._role === 'admin' && t.reseau);
 async function grilleMails(env) {
   const conf = (await lireJSON(env, 'config/com-hebdo.json')) || {}, cm = conf.mails || {};
   const comptes = await comptesComHebdo(env);
   return comptes.map(c => {
     const cases = {};
     for (const t of MAILS_AUTO) {
-      const app = mailApplicable(c.categorie), v = cm[c.email] && cm[c.email][t.id];
+      const app = mailApplicable(c, t), v = cm[c.email] && cm[c.email][t.id];
       cases[t.id] = { applicable: app, recoit: app && (v == null ? c.defaut : !!v) };
     }
     return { email: c.email, nom: c.nom, categorie: c.categorie, cases };
