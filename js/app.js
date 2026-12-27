@@ -1490,7 +1490,7 @@
         const l = D.comptes.filter(c => c.categorie === cat); if (!l.length) return '';
         return `<details${cat === 'direction' || l.some(c => c.libre) ? ' open' : ''} style="margin:6px 0"><summary style="cursor:pointer"><b>${NOMS[cat]}</b> <span class="muted">· ${l.filter(c => c.recoit).length} / ${l.length} reçoivent</span></summary>${l.map(ligne).join('')}</details>`;
       }).join('');
-      $('#comd-liste').querySelectorAll('.comd-recoit').forEach(x => { x.onchange = () => { collecter(); comdRafraichirRelance(); }; });
+      $('#comd-liste').querySelectorAll('.comd-recoit').forEach(x => { x.onchange = () => { collecter(); comdRafraichirRelance(); if (typeof dessinerGrille === 'function') dessinerGrille(); }; });
       $('#comd-liste').querySelectorAll('.comd-retirer').forEach(x => { x.onclick = () => { collecter(); const em = x.closest('.comd-ligne').dataset.email; D.comptes = D.comptes.filter(c => c.email !== em); dessiner(); dessinerGrille(); comdRafraichirRelance(); }; });
       comdRafraichirRelance();
     };
@@ -1498,12 +1498,18 @@
     // 27/12/2026 : grille personne × mail automatique ; les animateurs et la direction sont les seuls concernés pour l'instant
     const TYPES = D.mailsTypes || [];
     const dessinerGrille = () => {
-      const lignes = (D.mails || []).filter(l => D.comptes.some(c => c.email === l.email) && Object.values(l.cases).some(x => x.applicable));
-      $('#comd-grille').innerHTML = !TYPES.length ? '' : '<table class="tableau"><thead><tr><th>Personne</th>' + TYPES.map(t => `<th title="${esc(t.quand)}">${esc(t.libelle)}<br><span class="muted">${esc(t.quand)}</span></th>`).join('') + '</tr></thead><tbody>'
-        + lignes.map(l => `<tr data-email="${esc(l.email)}"><td><b>${esc(l.nom)}</b> <span class="muted">${l.categorie === 'direction' ? 'direction (copie réseau)' : 'animateur réseau'}</span></td>`
-          + TYPES.map(t => { const c = l.cases[t.id] || {}; return `<td style="text-align:center"><input type="checkbox" class="comd-mail" data-type="${esc(t.id)}"${c.recoit ? ' checked' : ''}${c.applicable ? '' : ' disabled'}></td>`; }).join('') + '</tr>').join('') + '</tbody></table>';
+      const lignes = Object.keys(NOMS).flatMap(cat => D.comptes.filter(c => c.categorie === cat).map(c => ({ c, l: (D.mails || []).find(x => x.email === c.email) })));
+      let derniere = '';
+      $('#comd-grille').innerHTML = '<table class="tableau"><thead><tr><th>Personne</th><th>Com hebdo<br><span class="muted">dimanche 15 h</span></th>' + TYPES.map(t => `<th title="${esc(t.quand)}">${esc(t.libelle)}<br><span class="muted">${esc(t.quand)}</span></th>`).join('') + '</tr></thead><tbody>'
+        + lignes.map(({ c, l }) => {
+          const tete = c.categorie !== derniere ? `<tr><td colspan="${TYPES.length + 2}" style="background:#f3efec"><b>${NOMS[c.categorie]}</b></td></tr>` : ''; derniere = c.categorie;
+          return tete + `<tr data-email="${esc(c.email)}"><td><b>${esc(c.nom)}</b></td><td style="text-align:center"><input type="checkbox" class="comd-mail-com"${c.recoit ? ' checked' : ''}></td>`
+            + TYPES.map(t => { const x = (l && l.cases[t.id]) || {}; return `<td style="text-align:center"><input type="checkbox" class="comd-mail" data-type="${esc(t.id)}"${x.recoit ? ' checked' : ''}${x.applicable ? '' : ' disabled'}></td>`; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>';
+      $('#comd-grille').querySelectorAll('.comd-mail-com').forEach(x => { x.onchange = () => { collecter(); collecterGrille(); dessiner(); dessinerGrille(); }; });
     };
     const collecterGrille = () => document.querySelectorAll('#comd-grille tr[data-email]').forEach(tr => {
+      const c = D.comptes.find(x => x.email === tr.dataset.email); if (c) c.recoit = tr.querySelector('.comd-mail-com').checked;
       const l = (D.mails || []).find(x => x.email === tr.dataset.email); if (!l) return;
       tr.querySelectorAll('.comd-mail').forEach(x => { if (l.cases[x.dataset.type]) l.cases[x.dataset.type].recoit = x.checked; });
     });
@@ -1516,7 +1522,7 @@
       if (!nom || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return info('Nom et e-mail valide requis.');
       if (D.comptes.some(c => c.email === email)) return info('Cette adresse est déjà dans la liste.');
       D.comptes.push({ email, nom, categorie: cat, recoit: true, libre: true, perim: { types: [], pays: [], groupes: [] } });
-      (D.mails = D.mails || []).push({ email, nom, categorie: cat, cases: Object.fromEntries(TYPES.map(t => [t.id, { applicable: cat === 'animateur-reseau' || cat === 'direction', recoit: false }])) });
+      (D.mails = D.mails || []).push({ email, nom, categorie: cat, cases: Object.fromEntries(TYPES.map(t => [t.id, { applicable: cat === 'animateur-reseau' && !!t.ar, recoit: false }])) });
       $('#comd-nouv-nom').value = ''; $('#comd-nouv-email').value = ''; info(`${nom} ajouté(e) : choisis son périmètre puis enregistre.`); dessiner(); dessinerGrille();
     };
     $('#comd-enregistrer').onclick = async () => {
