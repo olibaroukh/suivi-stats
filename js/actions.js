@@ -23,7 +23,7 @@
     ];
     const pays = [...new Set(ref.map(r => r.pays).filter(Boolean))].sort();
     pays.forEach(p => base.push({ id: 'pays:' + p, lib: 'Pays – ' + p, f: r => r.pays === p }));
-    (Cockpit ? Cockpit.perimetres(ref) : []).filter(p => /^(ar:|groupe:)/.test(p.id)).forEach(p => base.push({ id: p.id, lib: p.lib, f: p.filtre }));
+    (Cockpit ? Cockpit.perimetres(ref) : []).filter(p => /^(ar:|groupe:|franchise:)/.test(p.id)).forEach(p => base.push({ id: p.id, lib: p.lib, f: p.filtre }));
     return base;
   }
   // Plusieurs pays : identifiant « pays:A|B|C »

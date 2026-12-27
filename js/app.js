@@ -505,6 +505,7 @@
     S.chal = S.photo ? await Store.lireJSON(`config/challenges-${S.photo.annee}.json`).catch(() => null) : null;
     S.tauxCh = await tauxChange();
     { const cp = await Store.lireJSON('config/cockpit-paris.json').catch(() => null); if (cp && cp.codes) { Cockpit.definirParis(cp.codes); try { remplirPerimetres(); } catch (e) {} } }
+    { const cf = await Store.lireJSON('config/cockpit-franchises.json').catch(() => null); if (cf && cf.franchises) { Cockpit.definirFranchises(cf.franchises); try { remplirPerimetres(); } catch (e) {} } }
     const pays = [...new Set((S.refFiches || S.ref).map(r => r.pays))].sort();
     $('#fi-filtre-pays').innerHTML = '<option value="">Tous les pays</option>' + pays.map(p => `<option>${p}</option>`).join('');
     listerMagasins();
@@ -1449,6 +1450,18 @@
       if (!codes.length) return alert('Indiquez au moins un code magasin.');
       await Store.ecrireJSON('config/cockpit-paris.json', { codes, maj: new Date().toISOString().slice(0, 10) });
       Cockpit.definirParis(codes); try { remplirPerimetres(); } catch (e) {} montrer(); $('#paris-info').textContent = '✓ Enregistré · ' + $('#paris-info').textContent;
+    };
+    // Franchisés multi-groupes : une ligne par franchisé, « Nom : GROUPE 1 ; GROUPE 2 »
+    $('#carte-franchises').hidden = false;
+    const cf = await Store.lireJSON('config/cockpit-franchises.json').catch(() => null); if (cf && cf.franchises) Cockpit.definirFranchises(cf.franchises);
+    const texteF = () => Cockpit.franchises().map(f => f.nom + ' : ' + f.groupes.join(' ; ')).join('\n');
+    $('#franch-lignes').value = texteF();
+    $('#btn-franch').onclick = async () => {
+      const franchises = $('#franch-lignes').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.indexOf(':'); return i < 0 ? null : { nom: l.slice(0, i).trim(), groupes: l.slice(i + 1).split(';').map(x => x.trim()).filter(Boolean) }; }).filter(f => f && f.nom && f.groupes.length);
+      const inconnus = franchises.flatMap(f => f.groupes).filter(g => !S.ref.some(r => norm(r.groupe) === norm(g)));
+      await Store.ecrireJSON('config/cockpit-franchises.json', { franchises, maj: new Date().toISOString().slice(0, 10) });
+      Cockpit.definirFranchises(franchises); try { remplirPerimetres(); } catch (e) {}
+      $('#franch-info').textContent = '✓ Enregistré (' + franchises.length + ' franchisé(s))' + (inconnus.length ? ' · groupe(s) introuvable(s) dans le référentiel : ' + [...new Set(inconnus)].join(', ') : '');
     };
   }
 
