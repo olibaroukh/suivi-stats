@@ -1466,16 +1466,27 @@
   // 29/11/2026 : renvoi de la com hebdo d'un animateur (zimbra-relay)
   async function brancherComHebdo() {
     const info = t => { $('#comh-info').textContent = t; };
+    // 27/12/2026 : plusieurs animateurs à la fois + le message « réseau complet » d'Olivier ('__RESEAU__')
+    const cases = () => [...document.querySelectorAll('#comh-liste input[type=checkbox]')];
     try { const r = await Store.api('/relais/com-hebdo'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
-      $('#comh-ar').innerHTML = '<option value="">Animateur…</option>' + d.ars.map(a => `<option>${esc(a)}</option>`).join(''); } catch (e) { info('Liste : ' + e.message); }
+      const ligne = (v, t) => `<label style="display:block"><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`;
+      $('#comh-liste').innerHTML = ligne('__RESEAU__', 'Olivier — réseau complet') + d.ars.map(a => ligne(a, a)).join(''); } catch (e) { info('Liste : ' + e.message); }
+    $('#comh-tout').onclick = () => cases().forEach(c => { c.checked = true; });
+    $('#comh-rien').onclick = () => cases().forEach(c => { c.checked = false; });
     $('#comh-envoyer').onclick = async () => {
-      const ar = $('#comh-ar').value; if (!ar) return info('Choisis un animateur.');
-      if (!confirm(`Renvoyer la com hebdo de ${ar} pour la semaine en cours ?`)) return;
-      $('#comh-envoyer').disabled = true; info('Génération et envoi en cours (jusqu’à une minute)…');
-      try { const r = await Store.api('/relais/com-hebdo', { method: 'POST', body: JSON.stringify({ ar }) }); const d = await r.json();
-        if (!r.ok) throw new Error(d.erreur || r.status);
-        info(d.ok ? `Com hebdo de ${ar} envoyée.` : 'Échec : ' + (d.failures || []).map(f => f.reason).join(' ; '));
-      } catch (e) { info('Erreur : ' + e.message); } finally { $('#comh-envoyer').disabled = false; }
+      const choix = cases().filter(c => c.checked).map(c => c.value); if (!choix.length) return info('Coche au moins un destinataire.');
+      const nom = v => v === '__RESEAU__' ? 'Olivier (réseau complet)' : v;
+      if (!confirm(`Renvoyer la com hebdo de la semaine en cours à : ${choix.map(nom).join(', ')} ?`)) return;
+      $('#comh-envoyer').disabled = true; const ok = [], ko = [];
+      for (let i = 0; i < choix.length; i++) {
+        info(`Envoi ${i + 1} / ${choix.length} : ${nom(choix[i])} (jusqu’à une minute)…`);
+        try { const r = await Store.api('/relais/com-hebdo', { method: 'POST', body: JSON.stringify({ ar: choix[i] }) }); const d = await r.json();
+          if (!r.ok) throw new Error(d.erreur || r.status);
+          if (d.ok) ok.push(nom(choix[i])); else ko.push(nom(choix[i]) + ' : ' + (d.failures || []).map(f => f.reason).join(' ; '));
+        } catch (e) { ko.push(nom(choix[i]) + ' : ' + e.message); }
+      }
+      info((ok.length ? `Envoyée à : ${ok.join(', ')}. ` : '') + (ko.length ? `Échec — ${ko.join(' | ')}` : ''));
+      $('#comh-envoyer').disabled = false;
     };
   }
   function brancherRemplacements() {
