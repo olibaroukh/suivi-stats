@@ -125,6 +125,10 @@
   // Cockpit Paris : liste de codes magasins (modifiable dans Réglages › Cockpit Paris ; config/cockpit-paris.json)
   let PARIS = ['1033', '1026', '1020', '1021', '1022', '1046', '1101', '1103', '1108', '1109', '1110', '1112', '1115', '1116', '1118', '1117', '1119', '1120', '1121', '1122', '1124', '1128'];
   function definirParis(codes) { if (Array.isArray(codes) && codes.length) PARIS = codes.map(x => String(x).trim().replace(/^0+(?=\d)/, '')).filter(Boolean); }
+  // 27/12/2026 : franchisés qui ont plusieurs groupes (ex. deux frères avec un groupe chacun + un groupe commun) :
+  // un cockpit « Franchisé – nom » regroupe tous leurs groupes (config/cockpit-franchises.json, modifiable dans Réglages).
+  let FRANCHISES = [{ nom: 'Olivier Crimetz', groupes: ['OLIVIER ET AMELIE CRIMETZ', 'OLIVIER ET DAVID CRIMETZ'] }, { nom: 'David Crimetz', groupes: ['DAVID CRIMETZ', 'OLIVIER ET DAVID CRIMETZ'] }];
+  function definirFranchises(l) { if (Array.isArray(l)) FRANCHISES = l.filter(f => f && f.nom && Array.isArray(f.groupes) && f.groupes.length); }
   function perimetres(ref) {
     const act = ref.filter(r => r.actif === 'Oui');
     const fr = r => r.pays === 'FRANCE';
@@ -141,6 +145,8 @@
     const grp = {}; act.filter(r => fr(r) && r.type === 'Franchise').forEach(r => { grp[r.groupe] = (grp[r.groupe] || 0) + 1; });
     Object.keys(grp).filter(g => grp[g] >= 2).sort().forEach(g =>
       out.push({ id: 'groupe:' + g, lib: 'Groupe – ' + g, groupeLib: 'Franchises', filtre: r => fr(r) && r.type === 'Franchise' && r.groupe === g, multiPages: true, themes: ['complet', 'ca', 'optique', 'audio'] }));
+    FRANCHISES.forEach(f => { const gs = f.groupes.map(g => norm(g)); if (act.some(r => fr(r) && r.type === 'Franchise' && gs.includes(norm(r.groupe))))
+      out.push({ id: 'franchise:' + f.nom, lib: 'Franchisé – ' + f.nom, groupeLib: 'Franchises', filtre: r => fr(r) && r.type === 'Franchise' && gs.includes(norm(r.groupe)), multiPages: true, themes: ['complet', 'ca', 'optique', 'audio'] }); });
     out.push({ id: 'inter', lib: 'International – tous pays', groupeLib: 'International', filtre: r => !fr(r), sousTotal: r => r.pays, multiDevise: true, themes: ['ca', 'optique', 'audio', 'renta'] });
     [...new Set(act.filter(r => !fr(r)).map(r => r.pays))].sort().forEach(p =>
       out.push({ id: 'pays:' + p, lib: 'Pays – ' + p, groupeLib: 'International', filtre: r => r.pays === p, themes: ['ca', 'optique', 'audio', 'renta'] }));
@@ -1120,6 +1126,6 @@
       const sp = MSPEC[k]; return { mois: ph.mois, v: sp.vol || sp.rel ? (m.v1 ? m.v / m.v1 : null) : m.v, v1: sp.vol || sp.rel ? null : m.v1 }; })
       .filter(x => x.v != null).sort((a, b) => a.mois - b.mois);
   }
-  const api = { construireMoment, rendreMoment, serieMoment, listeMoment, MOMENT_LIBS, MOMENT_THEMES, MOMENT_DEFAUT, construireMur, rendreMur, MUR_INDICS, MUR_DEFAUT, couleursAr, OBJ_AVIS_GOOGLE, definirParis, paris: () => PARIS.slice(), LISTES_CONF_DEFAUT, SIEGE_DEFAUT, perimetres, construire, rendre, THEMES, COL, TAUX_DEFAUT, DEVISE_SYM, agreger, W_PAGE, H_PAGE };
+  const api = { construireMoment, rendreMoment, serieMoment, listeMoment, MOMENT_LIBS, MOMENT_THEMES, MOMENT_DEFAUT, construireMur, rendreMur, MUR_INDICS, MUR_DEFAUT, couleursAr, OBJ_AVIS_GOOGLE, definirParis, paris: () => PARIS.slice(), definirFranchises, franchises: () => FRANCHISES.map(f => ({ nom: f.nom, groupes: f.groupes.slice() })), LISTES_CONF_DEFAUT, SIEGE_DEFAUT, perimetres, construire, rendre, THEMES, COL, TAUX_DEFAUT, DEVISE_SYM, agreger, W_PAGE, H_PAGE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Cockpit = api;
 })(typeof self !== 'undefined' ? self : this);
