@@ -14,7 +14,7 @@ const users = [
   { email: 'olivier@oc.fr', nom: 'Olivier', role: 'admin', perimetre: '{"tous":true}', actif: 1 },
   { email: 'leslie@oc.fr', nom: 'Leslie', role: 'lecteur', perimetre: '{"categorie":"animateur-reseau","ar":["Leslie"]}', actif: 1 },
   { email: 'vanessa@oc.fr', nom: 'Vanessa Baroukh', role: 'lecteur', perimetre: '{"categorie":"franchise","groupes":["VANESSA"]}', actif: 1 },
-  { email: 'sacha@oc.fr', nom: 'Sacha Assola', role: 'lecteur', perimetre: '{"categorie":"direction","types":["Franchise"]}', actif: 1 },
+  { email: 'sacha@oc.fr', nom: 'Sacha Assola', role: 'lecteur', perimetre: '{"categorie":"direction","pays":["FRANCE"],"types":["Franchise"]}', actif: 1 },
   { email: 'cecilia@oc.fr', nom: 'Cécilia Lecomte', role: 'lecteur', perimetre: '{"categorie":"direction","pays":["ESPAGNE"]}', actif: 1 },
 ];
 let cfg = { destinataires: { 'vanessa@oc.fr': { recoit: true }, 'sacha@oc.fr': { recoit: true, perim: { types: ['Franchise'], pays: [], groupes: [] } },
@@ -72,8 +72,8 @@ assert.equal(mp('sacha@oc.fr').recoit, false, 'direction non admin : décochée 
 cfg = { destinataires: {}, mails: { 'leslie@oc.fr': { 'bilan-hebdo': false }, 'sacha@oc.fr': { 'bilan-hebdo': true }, 'vanessa@oc.fr': { 'bilan-hebdo': true } } };
 m = await s.mailsDestinataires('bilan-hebdo');
 assert.equal(mp('leslie@oc.fr').recoit, false, 'décoché');
-assert.equal(mp('sacha@oc.fr').recoit, false, 'direction non admin : mail réseau pas encore généré sur son périmètre');
-assert.equal(mp('vanessa@oc.fr').recoit, false, 'franchisée : pas encore de bilan pour elle, case sans effet');
+assert.equal(mp('sacha@oc.fr').recoit, true, 'direction : mail rédigé sur son périmètre'); assert.equal(mp('sacha@oc.fr').mode, 'vue'); assert.deepEqual(mp('sacha@oc.fr').codes, ['247001'], 'Sacha : jamais au-delà de ses franchises, même sans périmètre choisi'); 
+assert.equal(mp('vanessa@oc.fr').recoit, true, 'franchisée : bilan sur son groupe'); assert.deepEqual(mp('vanessa@oc.fr').codes, ['247001']); assert.equal(mp('leslie@oc.fr').mode, 'ar'); assert.equal(mp('olivier@oc.fr').mode, 'reseau');
 assert.equal((await s.mailsDestinataires('relance-visite')).find(x => x.email === 'leslie@oc.fr').recoit, true, 'autre type inchangé');
 // administrateur déclaré seulement dans l'environnement (ADMINS) : présent dans la liste, direction, coché, copie réseau
 env.ADMINS = 'olivier.baroukh@oc.fr, olivier@oc.fr'; cfg = { destinataires: {} };
