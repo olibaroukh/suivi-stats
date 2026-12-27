@@ -28,6 +28,22 @@
       return `<tr class="${x.ch[sc].ok >= SEUIL ? 'q' : ''}"><td class="s">${x.ch[sc].ok}<small>/10</small></td><td class="n"><b>${esc(x.r.magasin)}</b>${avecManager && x.r.manager ? ` <small>· ${esc(x.r.manager)}</small>` : ''}</td>
         <td class="m">${(x.ch[sc].ok >= SEUIL ? '<span class="ok">Qualifié</span>' + (manque.length ? ' · reste : ' + esc(manque.join(', ')) : '') : 'Manque : ' + esc(manque.join(', ')))}</td></tr>`; }).join('')}</tbody></table>`;
   }
+  // 27/12/2026 : sous chaque colonne, le détail des DEUX critères composés les plus en retard (part de succursales qui le valident la plus basse) ;
+  // à égalité, ordre alphabétique du critère (jamais plus de deux)
+  const COMPOSES_DETAIL = {
+    me: [{ i: 3, titre: 'Ressources humaines (les 3)', k: 'rh', l: [['Niveau d’équipe ≥ 8', 'niveau'], ['Équilibre H/F', 'hf'], ['3 jours de formation', 'formation']] },
+      { i: 8, titre: 'Performance (3 sur 5)', k: 'perf', l: [['TC', 'tc'], ['SOP', 'sop'], ['Panier moyen', 'pm'], ['MdC', 'mdc'], ['Test audio', 'test']] },
+      { i: 9, titre: 'Valeur OC (les 3)', k: 'valeur', l: [['Dress code', 'dress'], ['Vocabulaire', 'voc'], ['Savoir-être', 'savoir']] }],
+    ml: [{ i: 1, titre: 'Construire une équipe gagnante (les 3)', k: 'equipe', l: [['Effectif (écart < 0,5)', 'effectif'], ['1 entretien / collab. / mois', 'entretiens'], ['Niveau d’équipe ≥ 8', 'niveau']] },
+      { i: 4, titre: 'Gestionnaire (les 3)', k: 'gest', l: [['Planning', 'planning'], ['Retours', 'retours'], ['Taux d’indus ≤ 1 %', 'indus']] },
+      { i: 9, titre: 'Communiquer efficacement (les 3)', k: 'comm', l: [['Ophta ≥ 10', 'ophta'], ['ORL ≥ 10', 'orl'], ['CE ≥ objectif', 'ce']] }],
+  };
+  function minisRetard(ls, cle, couleur, compte) {
+    const n = ls.length; if (!n) return '';
+    const choisis = COMPOSES_DETAIL[cle].map(c => { const nom = ls[0].ch[cle][c.i][0], ok = ls.filter(x => x.ch[cle][c.i][2].s === 'ok').length; return { c, nom, p: pct(ok, n) }; })
+      .sort((a, b) => a.p - b.p || a.nom.localeCompare(b.nom, 'fr')).slice(0, 2);
+    return choisis.map(({ c }) => mini(c.titre, c.l.map(([lib, s]) => [lib, compte(c.k, s)]), n, couleur)).join('');
+  }
   function parAr(ls) {
     const g = {}; ls.forEach(x => { const k = x.r.ar || '—'; (g[k] = g[k] || []).push(x); });
     const moy = (l, sc) => l.length ? (l.reduce((a, x) => a + x.ch[sc].ok, 0) / l.length).toFixed(1).replace('.', ',') : '–';
@@ -53,13 +69,11 @@
       <div class="mc-cols">
         <section>${hero('Magasins d’Excellence', me, OR, 'Gain : 3 jours de CP pour toute l’équipe')}
           <h3>Part des succursales qui valident chaque critère</h3>${barres(ls, 'me', OR)}
-          <div class="mc-minis">${mini('Performance (3 sur 5)', [['TC', compte('perf', 'tc')], ['SOP', compte('perf', 'sop')], ['Panier moyen', compte('perf', 'pm')], ['MdC', compte('perf', 'mdc')], ['Test audio', compte('perf', 'test')]], n, OR)}
-            ${mini('Ressources humaines (les 3)', [['Niveau d’équipe ≥ 8', compte('rh', 'niveau')], ['Équilibre H/F', compte('rh', 'hf')], ['3 jours de formation', compte('rh', 'formation')]], n, OR)}</div>
+          <div class="mc-minis">${minisRetard(ls, 'me', OR, compte)}</div>
           <h3>Qualifiés et plus proches de la qualification</h3><div class="mc-liste">${proches(ls, 'me', 'sme', false)}</div></section>
         <section>${hero('Managers Leaders', ml, BL, 'Gain : une semaine de CP pour le manager')}
           <h3>Part des succursales qui valident chaque critère</h3>${barres(ls, 'ml', BL)}
-          <div class="mc-minis">${mini('Construire une équipe gagnante (les 3)', [['Effectif (écart < 0,5)', compte('equipe', 'effectif')], ['1 entretien / collab. / mois', compte('equipe', 'entretiens')], ['Niveau d’équipe ≥ 8', compte('equipe', 'niveau')]], n, BL)}
-            ${mini('Gestionnaire (les 3)', [['Planning', compte('gest', 'planning')], ['Retours', compte('gest', 'retours')], ['Taux d’indus ≤ 1 %', compte('gest', 'indus')]], n, BL)}</div>
+          <div class="mc-minis">${minisRetard(ls, 'ml', BL, compte)}</div>
           <h3>Qualifiés et plus proches de la qualification</h3><div class="mc-liste">${proches(ls, 'ml', 'sml', true)}</div></section>
       </div>
       <div class="mc-bandeau">${parAr(ls)}</div>

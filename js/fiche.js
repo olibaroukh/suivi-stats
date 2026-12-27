@@ -211,6 +211,9 @@
         .forEach(([k, x, ob, abs]) => { r[k] = x == null || ob == null ? null : (abs ? x : x / 100) >= ob; }); return r; })(),
       rh: { niveau: niveau == null ? null : niveau >= 8, hf: hf == null ? null : hf >= 0.4 && hf <= 0.6, formation: man('formation') },
       gest: { planning: man('planning'), retours: man('retours'), indus: indus == null ? null : indus <= 0.01 },
+      // 27/12/2026 : détails des deux autres critères composés (le cockpit choisit les deux les plus en retard de chaque côté)
+      valeur: { dress: man('dressCode'), voc: man('vocabulaire'), savoir: man('savoirEtre') },
+      comm: { ophta: ce == null ? null : ophta >= 10, orl: ce == null ? null : orl >= 10, ce: ce == null ? null : ce >= objCe },
     };
     return { ml, me, sml, sme: score(me), details };
   }
