@@ -28,7 +28,7 @@
       return `<tr class="${x.ch[sc].ok >= SEUIL ? 'q' : ''}"><td class="s">${x.ch[sc].ok}<small>/10</small></td><td class="n"><b>${esc(x.r.magasin)}</b>${avecManager && x.r.manager ? ` <small>· ${esc(x.r.manager)}</small>` : ''}</td>
         <td class="m">${(x.ch[sc].ok >= SEUIL ? '<span class="ok">Qualifié</span>' + (manque.length ? ' · reste : ' + esc(manque.join(', ')) : '') : 'Manque : ' + esc(manque.join(', ')))}</td></tr>`; }).join('')}</tbody></table>`;
   }
-  // 27/12/2026 : sous chaque colonne, le détail des DEUX critères composés les plus en retard (part de succursales qui le valident la plus basse) ;
+  // 27/12/2026 : sous chaque colonne, le détail des DEUX critères (sur les 10) les plus en retard (part de succursales qui le valident la plus basse) ;
   // à égalité, ordre alphabétique du critère (jamais plus de deux)
   const COMPOSES_DETAIL = {
     me: [{ i: 3, titre: 'Ressources humaines (les 3)', k: 'rh', l: [['Niveau d’équipe ≥ 8', 'niveau'], ['Équilibre H/F', 'hf'], ['3 jours de formation', 'formation']] },
@@ -40,9 +40,17 @@
   };
   function minisRetard(ls, cle, couleur, compte) {
     const n = ls.length; if (!n) return '';
-    const choisis = COMPOSES_DETAIL[cle].map(c => { const nom = ls[0].ch[cle][c.i][0], ok = ls.filter(x => x.ch[cle][c.i][2].s === 'ok').length; return { c, nom, p: pct(ok, n) }; })
+    const phrase = t => { const x = String(t).toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); };
+    // les 10 critères : ceux qui sont composés montrent leur détail, les autres l'indicateur qui les caractérise (une seule ligne)
+    const choisis = ls[0].ch[cle].map((c, i) => { const ok = ls.filter(x => x.ch[cle][i][2].s === 'ok').length; return { i, nom: c[0], cond: c[1], ok, p: pct(ok, n) }; })
       .sort((a, b) => a.p - b.p || a.nom.localeCompare(b.nom, 'fr')).slice(0, 2);
-    return choisis.map(({ c }) => mini(c.titre, c.l.map(([lib, s]) => [lib, compte(c.k, s)]), n, couleur)).join('');
+    return choisis.map(x => {
+      const c = COMPOSES_DETAIL[cle].find(y => y.i === x.i);
+      if (c) return mini(c.titre, c.l.map(([lib, s]) => [lib, compte(c.k, s)]), n, couleur);
+      // Leadership (Magasins d'Excellence) = taux de Managers Leaders
+      const lib = cle === 'me' && x.i === 1 ? 'Taux de Managers Leaders (7/10 ou plus)' : x.cond;
+      return mini(phrase(x.nom), [[lib, x.ok]], n, couleur);
+    }).join('');
   }
   function parAr(ls) {
     const g = {}; ls.forEach(x => { const k = x.r.ar || '—'; (g[k] = g[k] || []).push(x); });
