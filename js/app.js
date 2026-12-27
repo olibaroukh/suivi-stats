@@ -1464,47 +1464,72 @@
   }
   // 27/11/2026 : remplacements temporaires d'animateurs (gérés par zimbra-relay, appliqués par toutes les applis terrain)
   // 29/11/2026 : renvoi de la com hebdo d'un animateur (zimbra-relay)
-  // 27/12/2026 : qui reçoit la com hebdo (animateurs, franchisés, directeurs pays, direction) ; périmètre au choix pour la direction
+  // 27/12/2026 : qui reçoit la com hebdo (animateurs, franchisés, directeurs pays, direction) ; périmètre au choix pour la
+  // direction et pour les profils ajoutés à la main (sans compte)
+  let comdD = null;   // { comptes, pays, groupes } — état courant de l'écran (cases cochées comprises)
+  let comdRafraichirRelance = () => {};
   async function brancherComHebdoDest() {
     const info = t => { $('#comd-info').textContent = t; };
     const NOMS = { 'direction': 'Direction', 'animateur-reseau': 'Animateurs réseau', 'animateur-terrain': 'Animateurs terrain', 'directeur-pays': 'Directeurs pays', 'franchise': 'Franchisés' };
-    let D;
-    try { const r = await Store.api('/com-hebdo/destinataires'); D = await r.json(); if (!r.ok || !D.ok) throw new Error(D.erreur || r.status); } catch (e) { return info('Liste : ' + e.message); }
+    try { const r = await Store.api('/com-hebdo/destinataires'); comdD = await r.json(); if (!r.ok || !comdD.ok) throw new Error(comdD.erreur || r.status); } catch (e) { return info('Liste : ' + e.message); }
+    const D = comdD;
     const multi = (cls, vals, choisis) => `<select multiple size="4" class="${cls}" style="min-width:140px">${vals.map(v => `<option${choisis.includes(v) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
     const ligne = c => `<div class="comd-ligne" data-email="${esc(c.email)}" style="margin:6px 0"><label><input type="checkbox" class="comd-recoit"${c.recoit ? ' checked' : ''}> <b>${esc(c.nom)}</b> <span class="muted">${esc(c.email)}</span></label>`
-      + (c.categorie === 'direction' ? `<div class="comd-perim muted" style="margin:4px 0 0 24px">Périmètre : `
+      + (c.libre ? ' <button class="lien comd-retirer">Retirer ce profil</button>' : '')
+      + (c.perim ? `<div class="comd-perim muted" style="margin:4px 0 0 24px">Périmètre : `
         + ['Succursale', 'Franchise'].map(t => `<label style="margin-right:8px"><input type="checkbox" class="comd-type" value="${t}"${(c.perim.types || []).includes(t) ? ' checked' : ''}> ${t === 'Succursale' ? 'Succursales' : 'Franchises'}</label>`).join('')
         + ` · Pays ${multi('comd-pays', D.pays, c.perim.pays || [])} · Groupes ${multi('comd-groupes', D.groupes, c.perim.groupes || [])}</div>` : '') + '</div>';
-    $('#comd-liste').innerHTML = Object.keys(NOMS).map(cat => {
-      const l = D.comptes.filter(c => c.categorie === cat); if (!l.length) return '';
-      const n = l.filter(c => c.recoit).length;
-      return `<details${cat === 'direction' ? ' open' : ''} style="margin:6px 0"><summary style="cursor:pointer"><b>${NOMS[cat]}</b> <span class="muted">· ${n} / ${l.length} reçoivent</span></summary>${l.map(ligne).join('')}</details>`;
-    }).join('');
+    // lit l'écran → D.comptes (cases cochées, périmètres choisis)
+    const collecter = () => document.querySelectorAll('#comd-liste .comd-ligne').forEach(el => {
+      const c = D.comptes.find(x => x.email === el.dataset.email); if (!c) return;
+      c.recoit = el.querySelector('.comd-recoit').checked;
+      if (el.querySelector('.comd-perim')) c.perim = { types: [...el.querySelectorAll('.comd-type:checked')].map(x => x.value), pays: [...el.querySelector('.comd-pays').selectedOptions].map(x => x.value), groupes: [...el.querySelector('.comd-groupes').selectedOptions].map(x => x.value) };
+    });
+    const dessiner = () => {
+      $('#comd-liste').innerHTML = Object.keys(NOMS).map(cat => {
+        const l = D.comptes.filter(c => c.categorie === cat); if (!l.length) return '';
+        return `<details${cat === 'direction' || l.some(c => c.libre) ? ' open' : ''} style="margin:6px 0"><summary style="cursor:pointer"><b>${NOMS[cat]}</b> <span class="muted">· ${l.filter(c => c.recoit).length} / ${l.length} reçoivent</span></summary>${l.map(ligne).join('')}</details>`;
+      }).join('');
+      $('#comd-liste').querySelectorAll('.comd-recoit').forEach(x => { x.onchange = () => { collecter(); comdRafraichirRelance(); }; });
+      $('#comd-liste').querySelectorAll('.comd-retirer').forEach(x => { x.onclick = () => { collecter(); const em = x.closest('.comd-ligne').dataset.email; D.comptes = D.comptes.filter(c => c.email !== em); dessiner(); comdRafraichirRelance(); }; });
+      comdRafraichirRelance();
+    };
+    dessiner();
+    $('#comd-ajouter').onclick = () => {
+      collecter();
+      const nom = $('#comd-nouv-nom').value.trim(), email = $('#comd-nouv-email').value.trim().toLowerCase(), cat = $('#comd-nouv-cat').value;
+      if (!nom || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return info('Nom et e-mail valide requis.');
+      if (D.comptes.some(c => c.email === email)) return info('Cette adresse est déjà dans la liste.');
+      D.comptes.push({ email, nom, categorie: cat, recoit: true, libre: true, perim: { types: [], pays: [], groupes: [] } });
+      $('#comd-nouv-nom').value = ''; $('#comd-nouv-email').value = ''; info(`${nom} ajouté(e) : choisis son périmètre puis enregistre.`); dessiner();
+    };
     $('#comd-enregistrer').onclick = async () => {
-      const destinataires = {};
-      document.querySelectorAll('#comd-liste .comd-ligne').forEach(el => {
-        const o = { recoit: el.querySelector('.comd-recoit').checked };
-        if (el.querySelector('.comd-perim')) o.perim = { types: [...el.querySelectorAll('.comd-type:checked')].map(x => x.value), pays: [...el.querySelector('.comd-pays').selectedOptions].map(x => x.value), groupes: [...el.querySelector('.comd-groupes').selectedOptions].map(x => x.value) };
-        destinataires[el.dataset.email] = o;
-      });
+      collecter();
+      const destinataires = {}, ajoutes = {};
+      D.comptes.forEach(c => { destinataires[c.email] = { recoit: !!c.recoit, ...(c.perim ? { perim: c.perim } : {}) }; if (c.libre) ajoutes[c.email] = { nom: c.nom, categorie: c.categorie }; });
       info('Enregistrement…');
-      try { const r = await Store.api('/com-hebdo/destinataires', { method: 'PUT', body: JSON.stringify({ destinataires }) }); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
+      try { const r = await Store.api('/com-hebdo/destinataires', { method: 'PUT', body: JSON.stringify({ destinataires, ajoutes }) }); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
         info('Enregistré : appliqué à la prochaine com hebdo (dimanche 15 h).'); } catch (e) { info('Erreur : ' + e.message); }
     };
   }
   async function brancherComHebdo() {
     const info = t => { $('#comh-info').textContent = t; };
-    // 27/12/2026 : plusieurs animateurs à la fois + le message « réseau complet » d'Olivier ('__RESEAU__')
     const cases = () => [...document.querySelectorAll('#comh-liste input[type=checkbox]')];
-    try { const r = await Store.api('/relais/com-hebdo'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status);
-      const ligne = (v, t) => `<label style="display:block"><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`;
-      let autres = []; try { const r2 = await Store.api('/com-hebdo/destinataires'); const d2 = await r2.json(); if (d2.ok) autres = d2.comptes.filter(c => c.recoit && !['animateur-reseau', 'animateur-terrain'].includes(c.categorie)); } catch (e) {}
-      $('#comh-liste').innerHTML = ligne('__RESEAU__', 'Olivier — réseau complet') + d.ars.map(a => ligne(a, a)).join('') + autres.map(c => ligne('__DEST__:' + c.email, c.nom + ' (' + c.categorie.replace('animateur-', 'anim. ').replace('directeur-pays', 'dir. pays') + ')')).join(''); } catch (e) { info('Liste : ' + e.message); }
+    let ars = [];
+    try { const r = await Store.api('/relais/com-hebdo'); const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.erreur || r.status); ars = d.ars; } catch (e) { info('Liste : ' + e.message); }
+    // 27/12/2026 : la liste suit l'écran « Qui reçoit la com hebdo ? » en direct (cases cochées, même sans enregistrer)
+    const dessiner = () => {
+      const gardes = new Set(cases().filter(c => c.checked).map(c => c.value));
+      const ligne = (v, t) => `<label style="display:block"><input type="checkbox" value="${esc(v)}"${gardes.has(v) ? ' checked' : ''}> ${esc(t)}</label>`;
+      const autres = ((comdD && comdD.comptes) || []).filter(c => c.recoit && !['animateur-reseau', 'animateur-terrain'].includes(c.categorie));
+      $('#comh-liste').innerHTML = ars.map(a => ligne(a, a)).join('') + autres.map(c => ligne('__DEST__:' + c.email, c.nom + ' (' + (c.categorie === 'direction' ? 'direction' : c.categorie === 'directeur-pays' ? 'dir. pays' : 'franchisé') + ')')).join('');
+    };
+    comdRafraichirRelance = dessiner; dessiner();
     $('#comh-tout').onclick = () => cases().forEach(c => { c.checked = true; });
     $('#comh-rien').onclick = () => cases().forEach(c => { c.checked = false; });
     $('#comh-envoyer').onclick = async () => {
       const choix = cases().filter(c => c.checked).map(c => c.value); if (!choix.length) return info('Coche au moins un destinataire.');
-      const nom = v => v === '__RESEAU__' ? 'Olivier (réseau complet)' : v.startsWith('__DEST__:') ? v.slice(9) : v;
+      const nom = v => v.startsWith('__DEST__:') ? v.slice(9) : v;
       if (!confirm(`Renvoyer la com hebdo de la semaine en cours à : ${choix.map(nom).join(', ')} ?`)) return;
       $('#comh-envoyer').disabled = true; const ok = [], ko = [];
       for (let i = 0; i < choix.length; i++) {
