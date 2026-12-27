@@ -148,7 +148,12 @@
     // (score annuel, comme Évaluation équipe) ; niveau du score du mois en secours (anciennes photos).
     const saEq = photo.santeAnnuel && photo.santeAnnuel.magasins && photo.santeAnnuel.magasins[code];
     const entr = ent.entretiens || null, niveau = saEq && saEq.niveauEquipe != null ? saEq.niveauEquipe : (ent.equipe ? ent.equipe.niveau : null);
-    const entOk = entr && entr.eligibles != null ? (entr.eligibles > 0 ? entr.vus >= entr.eligibles : null) : null;
+    // 27/12/2026 : dès 2027, « 1 entretien par collaborateur et par mois » = cumul depuis janvier (vus / attendus de tous les mois validés) ≥ 90 % (seuil modifiable ici) ;
+    // 2026 et avant : entretiens du seul mois traité (comportement d'origine)
+    const SEUIL_ENTRETIENS_CUMUL = 0.9, cumulEnt = photo.annee >= 2027 && saEq && saEq.entretiensCumul && saEq.entretiensCumul.attendus > 0 ? saEq.entretiensCumul : null;
+    const entOk = cumulEnt ? cumulEnt.vus / cumulEnt.attendus >= SEUIL_ENTRETIENS_CUMUL
+      : entr && entr.eligibles != null ? (entr.eligibles > 0 ? entr.vus >= entr.eligibles : null) : null;
+    const entTxt = cumulEnt ? cumulEnt.vus + '/' + cumulEnt.attendus + ' depuis janv.' : (entr && entr.eligibles != null ? entr.vus + '/' + entr.eligibles : '–');
     const indus = n.BV != null ? n.BV : null;
     // Objectif annuel atteint ≥ 3 fois sur les 5 dernières années (historique + année en cours en projection)
     const histo = (conf && conf.objectifsAtteints && conf.objectifsAtteints[code]) || null;
@@ -157,9 +162,9 @@
     const ophta = (n.DX || 0) + (n.DW || 0), orl = (n.DV || 0) + (n.DY || 0), ce = n.DZ, objCe = cm.objCe != null ? cm.objCe : (n.EA != null ? n.EA : 50);
     const ml = [
       ['LA PRISE DE DECISION', 'RE ≥ 20 %', v(re == null ? null : re >= 0.2, pc(re))],
-      ['CONSTRUIRE EQUIPE GAGNANTE', 'Effectif / 1 entretien par collaborateur et par mois / Niveau de l’équipe ≥ 8', vm([
+      ['CONSTRUIRE EQUIPE GAGNANTE', 'Effectif / 1 entretien par collaborateur et par mois' + (cumulEnt ? ' (cumul depuis janvier ≥ 90 %)' : '') + ' / Niveau de l’équipe ≥ 8', vm([
         cond('Eff.', ecartEff == null ? null : Math.abs(ecartEff) < 0.5, 'eff. ' + (ecartEff == null ? '–' : (ecartEff > 0 ? '+' : '') + nbFr(ecartEff))),
-        cond('Entr.', entOk, 'entr. ' + (entr && entr.eligibles != null ? entr.vus + '/' + entr.eligibles : '–')),
+        cond('Entr.', entOk, 'entr. ' + entTxt),
         cond('Niv.', niveau == null ? null : niveau >= 8, 'niv. ' + (niveau == null ? '–' : nbFr(niveau)))])],
       ['FORMATION', '3 jours de formation par collaborateur', v(man('formation'))],
       ['L’INTELLIGENCE ORGANISATIONNELLE', 'Retour terrain AR + Siège', v(man('intelligence'))],
