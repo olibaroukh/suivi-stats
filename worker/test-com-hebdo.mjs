@@ -10,6 +10,7 @@ const ref = [
   { code: '7001', actif: 'Oui', pays: 'ESPAGNE', type: 'Succursale', magasin: 'Valence 1', groupe: '', appliTerrain: 'Oui', directeurPaysEmail: 'cecilia@oc.fr' },
 ];
 const users = [
+  { email: 'terrain@oc.fr', nom: 'AR Franchise', role: 'lecteur', perimetre: '{"categorie":"animateur-terrain","ar":["X"]}', actif: 1 },
   { email: 'olivier@oc.fr', nom: 'Olivier', role: 'admin', perimetre: '{"tous":true}', actif: 1 },
   { email: 'leslie@oc.fr', nom: 'Leslie', role: 'lecteur', perimetre: '{"categorie":"animateur-reseau","ar":["Leslie"]}', actif: 1 },
   { email: 'vanessa@oc.fr', nom: 'Vanessa Baroukh', role: 'lecteur', perimetre: '{"categorie":"franchise","groupes":["VANESSA"]}', actif: 1 },
@@ -56,4 +57,22 @@ assert.ok(e, 'profil ajouté présent'); assert.equal(e.categorie, 'directeur-pa
 // un profil ajouté dont l'adresse a déjà un compte est ignoré (le compte prime)
 cfg = { destinataires: {}, ajoutes: { 'leslie@oc.fr': { nom: 'Doublon', categorie: 'direction' } } };
 assert.equal((await s.comHebdoDestinataires()).filter(x => x.email === 'leslie@oc.fr').length, 1);
+// 27/12/2026 : défauts — seuls les animateurs réseau et Olivier ; l'animateur terrain (AR de franchisé) n'est plus coché
+cfg = { destinataires: {} };
+const l4 = await s.comHebdoDestinataires();
+assert.equal(l4.find(x => x.email === 'terrain@oc.fr').recoit, false, 'animateur terrain : décoché par défaut');
+assert.equal(l4.find(x => x.email === 'leslie@oc.fr').recoit, true);
+// grille des mails automatiques : défauts, cases grisées, choix enregistrés
+cfg = { destinataires: {} };
+let m = await s.mailsDestinataires('bilan-hebdo');
+const mp = e => m.find(x => x.email === e);
+assert.equal(mp('leslie@oc.fr').recoit, true); assert.equal(mp('olivier@oc.fr').recoit, true);
+assert.equal(mp('vanessa@oc.fr').recoit, false); assert.equal(mp('terrain@oc.fr').recoit, false);
+assert.equal(mp('sacha@oc.fr').recoit, false, 'direction non admin : décochée par défaut');
+cfg = { destinataires: {}, mails: { 'leslie@oc.fr': { 'bilan-hebdo': false }, 'sacha@oc.fr': { 'bilan-hebdo': true }, 'vanessa@oc.fr': { 'bilan-hebdo': true } } };
+m = await s.mailsDestinataires('bilan-hebdo');
+assert.equal(mp('leslie@oc.fr').recoit, false, 'décoché');
+assert.equal(mp('sacha@oc.fr').recoit, true, 'copie réseau cochée');
+assert.equal(mp('vanessa@oc.fr').recoit, false, 'franchisée : pas encore de bilan pour elle, case sans effet');
+assert.equal((await s.mailsDestinataires('relance-visite')).find(x => x.email === 'leslie@oc.fr').recoit, true, 'autre type inchangé');
 console.log('com-hebdo destinataires : OK');

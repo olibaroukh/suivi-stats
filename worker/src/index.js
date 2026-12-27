@@ -836,7 +836,10 @@ async function routes(request, env) {
       const comptes = (await comptesComHebdo(env)).map(({ _perimCompte, _role, ...c }) => c);
       const ref = ((await lireJSON(env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui');
       const uniq = f => [...new Set(ref.map(r => String(r[f] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-      return json({ ok: true, comptes, pays: uniq('pays'), groupes: uniq('groupe') }, 200, h);
+      const ars = ((await lireJSON(env, 'config/referentiel.json')) || []).filter(r => r.actif === 'Oui' && (r.animateurEmail || r.arEmail || r.animateur_email));
+      const avecCompte = new Set(comptes.map(c => c.email));
+      const sansCompte = [...new Map(ars.map(r => [String(r.animateurEmail || r.arEmail || r.animateur_email).trim().toLowerCase(), String(r.animateur || r.ar || r.animateurEmail || r.arEmail)])).entries()].filter(([e]) => e.includes('@') && !avecCompte.has(e)).map(([email, nom]) => ({ email, nom }));
+      return json({ ok: true, comptes, pays: uniq('pays'), groupes: uniq('groupe'), mailsTypes: MAILS_AUTO, mails: await grilleMails(env), sansCompte }, 200, h);
     }
     if (request.method === 'PUT') {
       const b = await request.json().catch(() => null);
@@ -851,7 +854,12 @@ async function routes(request, env) {
         const e = String(em).trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) continue;
         ajoutes[e] = { nom: String((a && a.nom) || e).slice(0, 80), categorie: a && CATS_COM_HEBDO.includes(a.categorie) ? a.categorie : 'direction' };
       }
-      await env.FICHIERS.put('config/com-hebdo.json', JSON.stringify({ destinataires: propre, ajoutes, maj: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
+      const mails = {};
+      for (const [em, v] of Object.entries(b.mails || {}).slice(0, 500)) {
+        const e = String(em).trim().toLowerCase(); if (!e.includes('@') || !v || typeof v !== 'object') continue;
+        mails[e] = {}; for (const t of MAILS_AUTO) if (t.id in v) mails[e][t.id] = !!v[t.id];
+      }
+      await env.FICHIERS.put('config/com-hebdo.json', JSON.stringify({ destinataires: propre, ajoutes, mails, maj: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
       return json({ ok: true }, 200, h);
     }
     return erreur('Méthode non prise en charge', 405, h);
@@ -965,7 +973,7 @@ export default {
 // Accessible uniquement par une liaison de service déclarée dans Cloudflare,
 // jamais depuis internet. Exemple côté zimbra-relay : await env.SUIVI.statsMagasin('101001')
 // 27/12/2026 : destinataires de la com hebdo (config/com-hebdo.json : { destinataires: { email: { recoit, perim } } }).
-// Par défaut : les animateurs (réseau et terrain) reçoivent, comme avant ; les autres non, tant qu'Olivier ne les coche pas.
+// Par défaut : seuls les animateurs réseau et Olivier reçoivent ; les autres (animateurs terrain / franchisés, autres pays…) non, tant qu'Olivier ne les coche pas.
 // « perim » (types / pays / groupes) n'est pris en compte que pour la catégorie Direction ; les autres ont leur périmètre de compte.
 const CATS_COM_HEBDO = ['direction', 'animateur-reseau', 'animateur-terrain', 'directeur-pays', 'franchise'];
 async function comptesComHebdo(env) {
@@ -979,11 +987,34 @@ async function comptesComHebdo(env) {
     let p = {}; try { p = JSON.parse(u.perimetre || '{}'); } catch (e) { p = {}; }
     const categorie = categoriePerimetre(u.role === 'admin' && !p.categorie ? { ...p, tous: true } : p) || 'direction';
     const email = String(u.email).trim().toLowerCase(), c = cfg[email] || {};
-    // animateurs et administrateur (Olivier) cochés par défaut : même comportement qu'avant ; les autres sont à cocher
-    const defaut = categorie === 'animateur-reseau' || categorie === 'animateur-terrain' || (u.role === 'admin' && categorie === 'direction');
+    // 27/12/2026 : seuls les animateurs réseau et l'administrateur (Olivier) sont cochés par défaut ; tous les autres sont à cocher
+    const defaut = categorie === 'animateur-reseau' || (u.role === 'admin' && categorie === 'direction');
     const choixPerim = categorie === 'direction' || !!u.libre;
     const perim = choixPerim ? { types: (c.perim && c.perim.types) || [], pays: (c.perim && c.perim.pays) || [], groupes: (c.perim && c.perim.groupes) || [] } : null;
     return { email, nom: u.nom || email, categorie: CATS_COM_HEBDO.includes(categorie) ? categorie : 'direction', recoit: c.recoit == null ? defaut : !!c.recoit, defaut, perim, libre: !!u.libre, _perimCompte: p, _role: u.role };
+  });
+}
+
+// 27/12/2026 : grille « qui reçoit quel mail automatique » (config/com-hebdo.json › mails : { email: { typeId: bool } }).
+// Format AR (animateur réseau) : la case cochée = la personne reçoit SON mail ; Direction : la case cochée = elle reçoit la copie réseau.
+// Les autres catégories ne sont pas encore générées pour ces mails (cases grisées).
+const MAILS_AUTO = [
+  { id: 'bilan-hebdo', libelle: 'Bilan hebdomadaire', quand: 'dimanche matin' },
+  { id: 'relance-visite', libelle: 'Relance de visite', quand: 'dimanche matin' },
+  { id: 'fin-de-mois', libelle: 'Rappel de fin de mois', quand: 'le 25 du mois' },
+  { id: 'bilan-mensuel', libelle: 'Bilan mensuel', quand: 'le 1er du mois' },
+];
+const mailApplicable = categorie => categorie === 'animateur-reseau' || categorie === 'direction';
+async function grilleMails(env) {
+  const conf = (await lireJSON(env, 'config/com-hebdo.json')) || {}, cm = conf.mails || {};
+  const comptes = await comptesComHebdo(env);
+  return comptes.map(c => {
+    const cases = {};
+    for (const t of MAILS_AUTO) {
+      const app = mailApplicable(c.categorie), v = cm[c.email] && cm[c.email][t.id];
+      cases[t.id] = { applicable: app, recoit: app && (v == null ? c.defaut : !!v) };
+    }
+    return { email: c.email, nom: c.nom, categorie: c.categorie, cases };
   });
 }
 function libellePerimComHebdo(perim) {
@@ -1019,6 +1050,10 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
       out.push({ email: c.email, nom: c.nom, categorie: c.categorie, recoit: c.recoit, codes, reseauComplet, perimetreLibelle: c.perim ? libellePerimComHebdo(c.perim) : '' });
     }
     return out;
+  }
+  // Pour zimbra-relay : qui reçoit le mail automatique « typeId » (bilan-hebdo, relance-visite, fin-de-mois, bilan-mensuel).
+  async mailsDestinataires(typeId) {
+    return (await grilleMails(this.env)).map(l => ({ email: l.email, nom: l.nom, categorie: l.categorie, recoit: !!(l.cases[typeId] && l.cases[typeId].recoit) }));
   }
   async moisDisponibles() {
     await schema(this.env);
