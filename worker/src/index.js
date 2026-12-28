@@ -1215,7 +1215,7 @@ export class SuiviStatsInterne extends WorkerEntrypoint {
     // (un collaborateur par camion, aussi rattaché à un magasin). On expose leurs codes pour zimbra-relay.
     const ref = (await lireJSON(this.env, 'config/referentiel.json')) || [];
     const ocm = ref.filter(r => r.actif === 'Oui' && r.nature === 'Camion' && r.type === 'Succursale' && r.code != null)
-      .map(r => ({ code: String(r.code), libelle: r.libelleBilans || r.magasin || '' }));
+      .map(r => ({ code: String(r.code), libelle: r.libelleBilans || r.magasin || '', ar: r.ar || '' }));
     return { mois: m, annee: photo.annee || null, magasins, personnes, ocm };
   }
   // Export RH déposé par zimbra-relay quand Olivier l'importe dans bilan-passage (un seul dépôt par mois).
