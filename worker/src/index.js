@@ -213,9 +213,10 @@ function typePiece(nom, sujet, ct) {
 }
 // Fenêtre : du 20 du mois précédent (certains envois arrivent le dernier jour du mois d'avant) au 25 du mois suivant.
 // Le bon fichier est ensuite choisi par l'appli d'après la période inscrite dans les exports.
+// 29/12/2026 : fenêtre prolongée jusqu à la fin du mois suivant (avant : le 26). Le mail T07-MARGES de novembre est arrivé le 29/12 et sortait de la fenêtre du mois de novembre.
 async function piecesDuMois(jeton, mois) {
   const [a, m] = mois.split('-').map(Number);
-  const debut = Date.UTC(a, m - 2, 20), fin = Date.UTC(a, m, 26);
+  const debut = Date.UTC(a, m - 2, 20), fin = Date.UTC(a, m + 1, 1);
   const pieces = [], vus = new Set(), diag = { mailsCosium: 0 };
   // 1) recherche ciblée des mails Cosium, 2) toutes les pièces jointes récentes (dans toute la boîte, hors corbeille)
   for (const query of ['"statistiques" has:attachment', 'has:attachment']) {
@@ -469,7 +470,7 @@ async function releverBoite(env, par) {
 async function piecesReleveesDuMois(env, mois) {
   await schema(env);
   const [a, m] = mois.split('-').map(Number);
-  const r = await env.DB.prepare('SELECT id, part, nom, type, date, sujet, taille, releve_le FROM releve_pieces WHERE date >= ? AND date <= ? ORDER BY date DESC').bind(Date.UTC(a, m - 2, 20), Date.UTC(a, m, 26)).all();
+  const r = await env.DB.prepare('SELECT id, part, nom, type, date, sujet, taille, releve_le FROM releve_pieces WHERE date >= ? AND date <= ? ORDER BY date DESC').bind(Date.UTC(a, m - 2, 20), Date.UTC(a, m + 1, 1)).all();
   return (r.results || []).map(x => ({ ...x, releve: true }));
 }
 
