@@ -19,6 +19,20 @@
     return { ...(p || {}), ...(o || {}), _source: o ? 'franchisé' : (p ? 'pays' : 'aucun') };
   }
 
+  // 30/12/2026 : fiche d'un OC Mobile (camion) : ni client mystère ni notes Google ; à la place, l'activité du mois lue dans photo.ocmActivite
+  // (même source que le cockpit « Activité OCM », camion rattaché par la ville dans son nom) : RDV par jour, déplacements, CA potentiel à aller chercher (TTC :
+  // devis validés à facturer + factures non livrées + devis en cours, comme dans le cockpit).
+  function ocmFiche(photo, mag) {
+    if (!mag || mag.nature !== 'Camion') return null;
+    const A = photo.ocmActivite; if (!A || !A.ocm) return null;
+    const nm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+    const e = Object.entries(A.ocm).find(([ville]) => nm(mag.magasin).includes(nm(ville))); if (!e) return null;
+    const v = e[1], x = (v.mois || {})[A.mois]; if (!x || !x.rdv) return null;
+    const po = v.potentiel || {};
+    return { ville: e[0], mois: A.mois, rdv: x.rdv, jours: nz(x.jours), rdvJour: x.jours ? x.rdv / x.jours : null, deplacements: nz(x.deplacements),
+      potentiel: (po.faNonFactEur || 0) + (po.faFactNonLivreEur || 0) + (po.vnDevisEur || 0), partiel: !!x.partiel };
+  }
+
   // Tous les chiffres de la fiche
   function calculer(photo, mag, objectifs) {
     const d = (photo.magasins[String(mag.code)] || { N: {}, N1: {} });
@@ -38,6 +52,7 @@
     const caOpt = ca != null ? ca - (n.R || 0) - (n.Q || 0) : null, caOpt1 = nz(p.P) != null ? p.P - (p.R || 0) - (p.Q || 0) : null;
     const gm = (note, nb) => (nz(note) && note < 4.5) ? -nb * ((note - 4.5) * 2) : 0;
     return {
+      camion: !!mag && mag.nature === 'Camion', ocm: ocmFiche(photo, mag),
       o, mois: m,
       ca: { obj, ca, posit: (obj && ca != null) ? ca * 12 / m / obj : null, evol: div(ca, p.P) != null ? ca / p.P - 1 : null,
             manquant: (obj && ca != null) ? Math.max(0, Math.ceil(obj * m / 12 - ca)) : null,
@@ -410,6 +425,11 @@
     const secGoogle = section(t('GOOGLE'), `<div class="mini">
       <div><div class="l">${esc(t('OPTIQUE'))}</div><div class="v ${c.google.opt.note == null ? '' : c.google.opt.note >= 4.5 ? 'ok' : 'ko'}">${c.google.opt.note == null ? '–' : '★ ' + nb(c.google.opt.note, 1)}</div><div class="s">${nb(c.google.opt.nb)} ${esc(t('Nombre d’avis').toLowerCase())}${c.google.opt.manquants ? ` · ${nb(c.google.opt.manquants)} ${esc(t('Avis Manquants').toLowerCase())}` : ''}</div></div>
       <div><div class="l">${esc(t('AUDIO'))}</div><div class="v ${c.google.aud.note == null ? '' : c.google.aud.note >= 4.5 ? 'ok' : 'ko'}">${c.google.aud.note == null ? '–' : '★ ' + nb(c.google.aud.note, 1)}</div><div class="s">${nb(c.google.aud.nb)} ${esc(t('Nombre d’avis').toLowerCase())}${c.google.aud.manquants ? ` · ${nb(c.google.aud.manquants)} ${esc(t('Avis Manquants').toLowerCase())}` : ''}</div></div></div>`);
+    const secOcm = section('Activité OC Mobile', `<div class="mini trois">
+      <div><div class="v">${c.ocm ? nb(c.ocm.rdvJour, 1) : '–'}</div><div class="l">RDV par jour</div>${c.ocm ? `<div class="s">${nb(c.ocm.rdv)} RDV · ${nb(c.ocm.jours)} j</div>` : '<div class="s">non disponible</div>'}</div>
+      <div><div class="v">${c.ocm ? nb(c.ocm.deplacements) : '–'}</div><div class="l">Déplacements</div></div>
+      <div><div class="v">${c.ocm ? keur(c.ocm.potentiel) : '–'}</div><div class="l">CA potentiel à aller chercher</div>${c.ocm ? '<div class="s">TTC</div>' : ''}</div></div>
+      ${c.ocm ? `<p class="s" style="margin:4px 0 0;font-size:9px;opacity:.6">${esc(String(c.ocm.mois).split('-').reverse().join('/'))}${c.ocm.partiel ? ' · mois partiel' : ''}</p>` : ''}`);
     const secVisites = section('Visites externes', `<div class="mini trois">
       <div><div class="v">${nb(c.visites.orlGen)}</div><div class="l">ORL / Généraliste</div></div>
       <div><div class="v">${nb(c.visites.ophtaOrtho)}</div><div class="l">Ophta / Orthoptiste</div></div>
@@ -446,9 +466,9 @@ ${ouvre}
   ${entete(false)}
   ${blocChiffres}
   <div class="pg-cols">
-    <div class="pg-col">${secRepartition}${secGoogle}${secVisites}</div>
+    <div class="pg-col">${secRepartition}${c.camion ? secOcm : secGoogle}${secVisites}</div>
     <div class="pg-col">${secOptique}</div>
-    <div class="pg-col">${secAudio}${secMrq}</div>
+    <div class="pg-col">${secAudio}${c.camion ? '' : secMrq}</div>
   </div>
   ${courbeMois(1051, 200)}
   ${pied1}
@@ -479,9 +499,9 @@ ${ouvre}
 ${ouvre}
   ${entete(true)}
   <div class="grille3">
-    ${secGoogle}
+    ${c.camion ? secOcm : secGoogle}
     ${secVisites}
-    ${secMrq}
+    ${c.camion ? '' : secMrq}
   </div>
   ${secRenta}
   <div class="grille2">
