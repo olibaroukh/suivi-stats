@@ -160,7 +160,7 @@ function filtrerPhoto(photo, codes, propres) {
 
 // ---------- Fichiers (R2) ----------
 function cheminValide(c) {
-  return typeof c === 'string' && c.length > 0 && c.length < 400 && !c.includes('..') && !c.startsWith('/') && /^[\p{L}\p{N} ._()'’,+&@-]+(\/[\p{L}\p{N} ._()'’,+&@-]+)*$/u.test(c);
+  return typeof c === 'string' && c.length > 0 && c.length < 400 && !c.includes('..') && !c.startsWith('/') && /^[\p{L}\p{M}\p{N} ._()'’,+&@-]+(\/[\p{L}\p{M}\p{N} ._()'’,+&@-]+)*$/u.test(c);
 }
 async function lireJSON(env, chemin) { const o = await env.FICHIERS.get(chemin); if (!o) return null; try { return await o.json(); } catch (e) { return null; } }
 
