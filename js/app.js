@@ -434,12 +434,14 @@
         if (!personnes.length || !(n.CO > 0) || !(n.CN > 0)) continue;
         magasins[code] = { co: n.CO, cn: n.CN, obj: ref && String(ref.pays || '').toUpperCase() === 'FRANCE' ? 28 : 35, personnes };
       }
-      const r = await Store.api('/renta-individuelle/calcul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ annee: photo.annee, mois: photo.mois, magasins }) });
+      // 30/12/2026 : délai de 25 s (avant : attente sans limite, l'écran restait sur « Enregistrement… ») ; au-delà, on enregistre sans recalculer les pastilles
+      const ctl = new AbortController(), minuteur = setTimeout(() => ctl.abort(), 25000);
+      let r; try { r = await Store.api('/renta-individuelle/calcul', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ annee: photo.annee, mois: photo.mois, magasins }), signal: ctl.signal }); } finally { clearTimeout(minuteur); }
       const d = await r.json().catch(() => ({}));
       // Pas de salaires (ou serveur pas à jour) : on retire d'éventuelles pastilles d'une ancienne photo, sans bloquer l'enregistrement
       for (const code of Object.keys(photo.equipes)) for (const p of photo.equipes[code]) { delete p.ri; if (d.ok && d.bandes && d.bandes[code] && d.bandes[code][p.matricule]) p.ri = d.bandes[code][p.matricule]; }
       return d.ok ? d : { ok: false, erreur: d.erreur || 'erreur du serveur' };
-    } catch (e) { console.warn(e); return null; }
+    } catch (e) { console.warn(e); return e && e.name === 'AbortError' ? { ok: false, erreur: 'le serveur n’a pas répondu en 25 s : pastilles du mois précédent conservées' } : null; }
   }
   // Pourcentage au survol (ou au toucher) : demandé au serveur, qui ne le remet qu'aux comptes connectés, pour les magasins de leur périmètre
   async function pctRentaFiche(m) {

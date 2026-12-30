@@ -35,7 +35,7 @@
   async function lireFichier(f) {
     const nom = f.name || f.nom;
     const buf = f.arrayBuffer ? await f.arrayBuffer() : f.buffer;
-    return { nom, buf };
+    return { nom, buf, date: f.lastModified || null };
   }
   const texte = buf => new TextDecoder('utf-8').decode(buf);
 
@@ -43,7 +43,7 @@
   async function deplier(fichiers, journal) {
     const out = [];
     for (const f of fichiers) {
-      const { nom, buf } = await lireFichier(f);
+      const { nom, buf, date } = await lireFichier(f);
       if (/\.zip$/i.test(nom)) {
         const z = await JSZip.loadAsync(buf);
         const srv = Cosium.serverFromZipName(nom);
@@ -54,7 +54,7 @@
           n++;
         }
         journal.push(`ZIP ${nom} : ${n} fichiers${srv.server ? ' (serveur ' + srv.server + ')' : ''}`);
-      } else out.push({ nom, buf });
+      } else out.push({ nom, buf, date });
     }
     return out;
   }
@@ -121,7 +121,7 @@
         const wb = XLSX.read(it.buf, { type: 'array', cellDates: true });
         const ty = typeClasseur(wb);
         if (!ty) { ignores.push(it.nom + ' (classeur non reconnu)'); continue; }
-        (autres[ty] = autres[ty] || []).push({ nom: it.nom, wb, buf: it.buf });
+        (autres[ty] = autres[ty] || []).push({ nom: it.nom, wb, buf: it.buf, date: it.date });
       } else if (/\.json$/i.test(it.nom)) {
         // 07/11/2026 : activité OC Mobile préparée par Claude depuis la base de l'artefact « Activité OCM »
         let d = null; try { d = JSON.parse(texte(it.buf)); } catch (e) { /* pas du JSON */ }
@@ -217,7 +217,7 @@
     }
 
     // Avis Google : fichiers conservés dans l'année + Worker
-    if (autres.avis_google) autres.avis_google.forEach(x => { const a = Sources.avisGoogle(XLSX, x.wb, x.nom); etat.avisFichiers = etat.avisFichiers.filter(f => f.date !== a.date).concat([{ date: a.date, out: a.out }]); });
+    if (autres.avis_google) autres.avis_google.forEach(x => { const a = Sources.avisGoogle(XLSX, x.wb, x.nom, x.date); etat.avisFichiers = etat.avisFichiers.filter(f => f.date !== a.date).concat([{ date: a.date, out: a.out }]); });
     if (etat.avisFichiers.length || workerRatings) {
       const f = Sources.fusionAvis(etat.avisFichiers, workerRatings);
       poser('avis_google', f.avis, (workerRatings ? 'Worker + ' : '') + 'fichier du ' + (etat.avisFichiers.map(x => x.date).sort().pop() || '–'));
