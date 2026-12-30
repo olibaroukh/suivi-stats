@@ -128,13 +128,16 @@
           garantie: f(s.audio.garantie), ventesAdd: f(s.audio.ventesAdd), stereo: f(s.audio.stereo), duree: s.audio.duree || null, ouiezen: f(s.audio.ouiezen) } : null,
       };
     });
-    const lignes = toutes.filter(l => l.famille !== 'audio'), lignesAudio = toutes.filter(l => l.famille === 'audio');
+    // 30/12/2026 : un camion (OC Mobile) a une seule personne, qui fait l'optique ET l'audio : elle figure dans les deux tableaux (audio si elle a des ventes audio),
+    // l'effectif est de 1 (pas de ventilation optique / audio) et l'effectif théorique aussi (pas de minimum de 3,5 des magasins).
+    const camion = !!mag && mag.nature === 'Camion';
+    const lignes = camion ? toutes : toutes.filter(l => l.famille !== 'audio'), lignesAudio = camion ? toutes.filter(l => l.audio) : toutes.filter(l => l.famille === 'audio');
     const autres = liste.filter(p => !actif(p)).map(p => ({ t: `${p.prenom || ''} ${(p.nom || '').charAt(0)}. (${p.poste})`, ri: p.ri || null, mat: p.matricule }));
     const part = p => p.part != null ? p.part : 1;
-    const effOpt = liste.filter(p => p.famille !== 'audio').reduce((a, p) => a + part(p), 0), effAud = liste.filter(p => p.famille === 'audio').reduce((a, p) => a + part(p), 0);
+    const effOpt = camion ? liste.reduce((a, p) => a + part(p), 0) : liste.filter(p => p.famille !== 'audio').reduce((a, p) => a + part(p), 0), effAud = camion ? 0 : liste.filter(p => p.famille === 'audio').reduce((a, p) => a + part(p), 0);
     return {
-      lignes, lignesAudio, autres, connu: liste.length > 0, effOpt, effAud,
-      effTheo: n.P != null ? Math.max(3.5, n.P * 12 / m / 250000) : null,
+      lignes, lignesAudio, autres, connu: liste.length > 0, effOpt, effAud, camion,
+      effTheo: camion ? 1 : n.P != null ? Math.max(3.5, n.P * 12 / m / 250000) : null,
       caParOpticien: (n.P != null && effOpt + effAud) ? n.P / (effOpt + effAud) / 1000 / m : null,
     };
   }
@@ -346,8 +349,8 @@
       const k = (v, ob, f, inv) => `<td class="${v == null || ob == null ? '' : (inv ? v <= ob : v >= ob) ? 'ok' : 'ko'}">${v == null ? '–' : f(v)}</td>`;
       const e0 = v => v == null ? '–' : nb(Math.round(v)), k1 = v => v == null ? '–' : nb(v / 1000, 0) + 'k';
       const ent = `<div class="eff">
-        <span>${esc(t('Effectif Optique'))} <b>${nb(eq.effOpt, eq.effOpt % 1 ? 1 : 0)}</b></span><span>${esc(t('Effectif audio'))} <b>${nb(eq.effAud, eq.effAud % 1 ? 1 : 0)}</b></span>
-        <span>${esc(t('Effectif Théorique'))} <b>${eq.effTheo == null ? '–' : nb(eq.effTheo, 1)}</b></span>
+        ${eq.camion ? `<span>Effectif <b>${nb(eq.effOpt, eq.effOpt % 1 ? 1 : 0)}</b> <small>(optique + audio)</small></span>` : `<span>${esc(t('Effectif Optique'))} <b>${nb(eq.effOpt, eq.effOpt % 1 ? 1 : 0)}</b></span><span>${esc(t('Effectif audio'))} <b>${nb(eq.effAud, eq.effAud % 1 ? 1 : 0)}</b></span>
+        <span>${esc(t('Effectif Théorique'))} <b>${eq.effTheo == null ? '–' : nb(eq.effTheo, 1)}</b></span>`}
         <span>${esc(t('CA (k€) / Mois /Opticiens').replace('k€', 'k' + dev))} <b>${eq.caParOpticien == null ? '–' : nb(eq.caParOpticien, 1)}</b></span></div>`;
       if (!eq.lignes.length && !eq.lignesAudio.length) return ent + `<div class="nd">${esc(t(eq.connu ? 'Aucune vente individuelle sur la période' : 'Export RH ou stats par vendeur non chargés'))}</div>`;
       const nl = eq.lignes.length + eq.lignesAudio.length + (eq.lignesAudio.length ? 2 : 0);
