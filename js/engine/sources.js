@@ -235,9 +235,10 @@
     const aff = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true });
     return { ...recupRows(rows, aff), onglet: nom };
   }
-  function avisGoogle(XLSX, wb, nomFichier) {
+  function avisGoogle(XLSX, wb, nomFichier, dateFichier) {
     const m = String(nomFichier || '').match(/(\d{2})(\d{2})(\d{4})/);
-    const date = m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+    // 30/12/2026 : sans date dans le nom (AVIS_GOOGLE_2026.xlsx), on prend la date du fichier (réception du mail), sinon celle du jour
+    const date = m ? `${m[3]}-${m[2]}-${m[1]}` : new Date(dateFichier || Date.now()).toISOString().slice(0, 10);
     const out = {};
     const lire = (re, cr, cn) => {
       const n = wb.SheetNames.find(s => re.test(s)); if (!n) return 0;
