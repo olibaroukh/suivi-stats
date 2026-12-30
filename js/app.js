@@ -468,7 +468,8 @@
     etape('photo du mois'); await Store.ecrireJSON(`donnees/${k}/photo.json`, photo);
     A.photos = {}; CK.cle = null; S.series = null; // les cockpits relisent la photo qui vient d'être enregistrée
     etape('photo enregistrée ✓ · état de l’année'); await Store.ecrireJSON(`donnees/${photo.annee}/etat.json`, etatAnnee);
-    let i = 0; for (const f of S.fichiers) { i++; etape(`photo ✓ état ✓ · archivage des fichiers reçus ${i} / ${S.fichiers.length} (${f.name.replace(/^[0-9a-f]{8}-/, '')})`); await Store.ecrire(`donnees/${k}/imports/${f.name.replace(/^[0-9a-f]{8}-/, '')}`, f); }
+    // 30/12/2026 : nom normalisé NFC (un fichier glissé depuis un Mac a ses accents en deux caractères, « é » = e + accent, refusés par le serveur : « figé.xlsx » bloquait l'archivage)
+    let i = 0; for (const f of S.fichiers) { i++; const nomF = f.name.replace(/^[0-9a-f]{8}-/, '').normalize('NFC'); etape(`photo ✓ état ✓ · archivage des fichiers reçus ${i} / ${S.fichiers.length} (${nomF})`); await Store.ecrire(`donnees/${k}/imports/${nomF}`, f); }
     for (const p of ['lyleoo', 'site']) { const v = $('#paste-' + p).value; if (v.trim()) await Store.ecrire(`donnees/${k}/imports/copier-coller-${p}.txt`, v); }
     $('#calc-info').textContent = `Photo de ${MOIS[photo.mois - 1]} ${photo.annee} enregistrée.`; $('#btn-enregistrer').disabled = true;
     if (ri) $('#calc-info').textContent += ri.ok ? ` Renta salariale individuelle : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire.` : ` Pastilles de renta salariale individuelle non calculées (${ri.erreur}).`;
