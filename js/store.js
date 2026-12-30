@@ -90,7 +90,11 @@
   async function cloudEcrire(chemin, contenu) {
     if (!estAdmin()) throw new Error('Enregistrement réservé aux administrateurs');
     const type = chemin.endsWith('.json') ? 'application/json' : chemin.endsWith('.csv') || chemin.endsWith('.txt') ? 'text/plain; charset=utf-8' : chemin.endsWith('.pdf') ? 'application/pdf' : (contenu && contenu.type) || 'application/octet-stream';
-    const r = await appel('/fichiers?chemin=' + encodeURIComponent(chemin), { method: 'PUT', headers: { 'Content-Type': type }, body: contenu });
+    // 30/12/2026 : délai de 120 s par fichier (avant : attente sans limite)
+    const ctl = new AbortController(), minuteur = setTimeout(() => ctl.abort(), 120000);
+    let r; try { r = await appel('/fichiers?chemin=' + encodeURIComponent(chemin), { method: 'PUT', headers: { 'Content-Type': type }, body: contenu, signal: ctl.signal }); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Délai dépassé (120 s) pour enregistrer ' + chemin : e.message); }
+    finally { clearTimeout(minuteur); }
     if (!r.ok) throw new Error('Échec de l’enregistrement de ' + chemin);
   }
   async function cloudLister(chemin) {

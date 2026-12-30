@@ -146,7 +146,7 @@
       $('#ocm-claude-info').textContent = `Conversation ouverte pour ${k} (consigne aussi copiée : Cmd+V si elle n'apparaît pas). Déposez ensuite ici le fichier ocm-activite_${k}.json.`;
     };
     $('#imp-mois').addEventListener('change', majCompleter); $('#imp-annee').addEventListener('change', majCompleter); S.majCompleter = majCompleter;
-    $('#btn-enregistrer').onclick = enregistrer;
+    $('#btn-enregistrer').onclick = () => enregistrer().catch(e => { console.error(e); $('#calc-info').textContent = 'Enregistrement interrompu : ' + (e && e.message || e) + ' — rien d’autre n’a été enregistré après cette étape.'; });
     $('#btn-boucler').onclick = () => bouclerMois({ garderDeposes: true });
   }
   async function fichiersDepuisDrop(dt) {
@@ -463,10 +463,12 @@
     const { photo, etatAnnee } = S.resultat; const k = `${photo.annee}-${pad(photo.mois)}`;
     $('#calc-info').textContent = 'Enregistrement…';
     const ri = await rentaIndividuelle(photo); // pastilles de renta salariale individuelle (couleur seulement dans la photo)
-    await Store.ecrireJSON(`donnees/${k}/photo.json`, photo);
+    // 30/12/2026 : chaque étape est annoncée à l'écran (avant : « Enregistrement… » restait affiché sans dire où ça bloquait)
+    const etape = t => { $('#calc-info').textContent = 'Enregistrement… ' + t; };
+    etape('photo du mois'); await Store.ecrireJSON(`donnees/${k}/photo.json`, photo);
     A.photos = {}; CK.cle = null; S.series = null; // les cockpits relisent la photo qui vient d'être enregistrée
-    await Store.ecrireJSON(`donnees/${photo.annee}/etat.json`, etatAnnee);
-    for (const f of S.fichiers) await Store.ecrire(`donnees/${k}/imports/${f.name.replace(/^[0-9a-f]{8}-/, '')}`, f);
+    etape('photo enregistrée ✓ · état de l’année'); await Store.ecrireJSON(`donnees/${photo.annee}/etat.json`, etatAnnee);
+    let i = 0; for (const f of S.fichiers) { i++; etape(`photo ✓ état ✓ · archivage des fichiers reçus ${i} / ${S.fichiers.length} (${f.name.replace(/^[0-9a-f]{8}-/, '')})`); await Store.ecrire(`donnees/${k}/imports/${f.name.replace(/^[0-9a-f]{8}-/, '')}`, f); }
     for (const p of ['lyleoo', 'site']) { const v = $('#paste-' + p).value; if (v.trim()) await Store.ecrire(`donnees/${k}/imports/copier-coller-${p}.txt`, v); }
     $('#calc-info').textContent = `Photo de ${MOIS[photo.mois - 1]} ${photo.annee} enregistrée.`; $('#btn-enregistrer').disabled = true;
     if (ri) $('#calc-info').textContent += ri.ok ? ` Renta salariale individuelle : ${ri.nb.v} verts, ${ri.nb.o} oranges, ${ri.nb.r} rouges, ${ri.nb.g} sans salaire.` : ` Pastilles de renta salariale individuelle non calculées (${ri.erreur}).`;
