@@ -353,12 +353,15 @@
    "libelle": "Paris plus rentable qu’en 2025",
    "objectif": {
     "texte": "RE ≥ -10%",
-    "valeur": null,
+    "valeur": -10,
     "sens": ">=",
     "projection": false
    },
-   "mode": "manuel",
-   "indicateur": {},
+   "mode": "auto",
+   "indicateur": {
+    "mesure": "re",
+    "perimetre": "paris"
+   },
    "manuel": {
     "valeur": "-21,8 % à FIN 2026-06",
     "statut": "ko"
