@@ -21,8 +21,14 @@
     return `<div class="mc-mini"><h4>${esc(titre)}</h4>${lignes.map(([l, ok]) => { const p = pct(ok, n);
       return `<div class="mc-mr"><span>${esc(l)}</span><div class="mc-mt"><div style="width:${Math.max(p, 0.5)}%;background:${couleur}"></div></div><em>${String(p).replace('.', ',')} %</em></div>`; }).join('')}</div>`;
   }
+  // 01/01/2027 : TOUS les qualifiés (7/10 ou plus) sont listés ; s'il y en a moins de MIN_LIGNES, on complète avec les plus proches
+  // (jamais moins de 8 lignes tant que la place le permet). Si la page est trop pleine, ajuster() resserre, passe en 2 colonnes,
+  // condense puis retire le récap par AR (dans cet ordre) avant de couper des lignes.
+  const MIN_LIGNES = 10;
   function proches(ls, cle, sc, avecManager) {
-    const l = ls.slice().sort((a, b) => b.ch[sc].ok - a.ch[sc].ok || String(a.r.magasin).localeCompare(String(b.r.magasin))).slice(0, 30); // affichés tant qu'il y a de la place (le reste est masqué proprement)
+    const tri = ls.slice().sort((a, b) => b.ch[sc].ok - a.ch[sc].ok || String(a.r.magasin).localeCompare(String(b.r.magasin)));
+    const nq = tri.filter(x => x.ch[sc].ok >= SEUIL).length;
+    const l = tri.slice(0, Math.max(nq, MIN_LIGNES));
     if (!l.length) return '<p class="mc-vide">Aucune succursale.</p>';
     return `<table class="mc-l"><tbody>${l.map(x => { const manque = x.ch[cle].filter(c => c[2].s !== 'ok').map(c => court(c[0]));
       return `<tr class="${x.ch[sc].ok >= SEUIL ? 'q' : ''}"><td class="s">${x.ch[sc].ok}<small>/10</small></td><td class="n"><b>${esc(x.r.magasin)}</b>${avecManager && x.r.manager ? ` <small>· ${esc(x.r.manager)}</small>` : ''}</td>
@@ -91,6 +97,40 @@
   // 01/12/2026 : pages suivantes — tableau de toutes les succursales du périmètre, notes ML / ME et chaque critère
   // en détail (valeur mesurée, vert = atteint, rouge = pas encore, gris = non renseigné). Regroupé par AR ; un AR
   // commence une nouvelle page s'il ne tient pas en entier sur la page en cours.
+  // 01/01/2027 : ajustement de la page 1 (à appeler une fois la page insérée dans le DOM, pour mesurer la place réelle).
+  // Étapes, dans l'ordre, tant qu'une liste « qualifiés » déborde : 1) lignes et barres resserrées, 2) liste sur 2 colonnes,
+  // 3) récap par AR condensé, 4) récap par AR retiré, 5) en dernier recours les dernières lignes sont coupées (mention « + N autres »).
+  function ajuster(page) {
+    if (!page || !page.querySelectorAll) return;
+    const boites = [...page.querySelectorAll('.mc-liste')];
+    const debordeBoite = b => { const bas = b.getBoundingClientRect().bottom; return [...b.querySelectorAll('tr')].some(tr => tr.getBoundingClientRect().bottom > bas + 0.5); };
+    const deborde = () => boites.some(debordeBoite);
+    const enColonnes = b => {
+      const t = b.querySelector('table.mc-l'); if (!t) return;
+      const trs = [...t.querySelectorAll('tr')], moitie = Math.ceil(trs.length / 2);
+      const t2 = t.cloneNode(false), tb = t.querySelector('tbody').cloneNode(false); t2.appendChild(tb);
+      trs.slice(moitie).forEach(tr => tb.appendChild(tr)); t.after(t2); b.classList.add('mc-2col');
+    };
+    const etapes = [
+      () => page.classList.add('mc-dense'),
+      () => boites.forEach(b => { if (debordeBoite(b)) enColonnes(b); }),
+      () => page.classList.add('mc-ar-court'),
+      () => page.classList.add('mc-sans-ar'),
+    ];
+    for (const e of etapes) { if (!deborde()) break; e(); }
+    boites.forEach(b => { // dernier recours : jamais de ligne coupée
+      if (!debordeBoite(b)) return;
+      let qCoupes = 0;
+      const retirer = () => { const trs = [...b.querySelectorAll('tr')]; const tr = trs[trs.length - 1]; if (!tr) return false; if (tr.classList.contains('q')) qCoupes++; tr.remove(); return true; };
+      while (debordeBoite(b) && retirer());
+      if (qCoupes) {
+        const note = b.ownerDocument.createElement('p'); note.className = 'mc-reste'; b.appendChild(note);
+        const texte = () => { note.textContent = `+ ${qCoupes} autre${qCoupes > 1 ? 's' : ''} qualifié${qCoupes > 1 ? 's' : ''} : voir les pages de détail`; };
+        texte();
+        while (note.getBoundingClientRect().bottom > b.getBoundingClientRect().bottom + 0.5 && retirer()) texte(); // fait de la place pour la mention
+      }
+    });
+  }
   const PAR_PAGE = 23;
   const COMPOSES = { ml: [1, 4, 9], me: [3, 8, 9] }; // colonnes plus larges (critères à plusieurs conditions)
   const COURTS = { ml: ['Décision', 'Équipe gagnante', 'Formation', 'Intell. orga.', 'Gestionnaire', 'Compét. émot.', 'Négociation', 'Créativité', 'Notoriété', 'Communiquer'],
@@ -102,6 +142,8 @@
     else t = esc(r.val != null && r.val !== '' ? r.val : r.s === 'ok' ? 'OK' : r.s === 'ko' ? 'Non' : '–');
     return `<td class="${cls}${Array.isArray(r.val) ? ' cp' : ''}">${t}</td>`;
   }
+  // 01/01/2027 : note verte à partir de 7/10 (qualifié), orange à 6/10 (à un critère de la qualification)
+  const classeNote = n => n >= SEUIL ? 'q' : n === SEUIL - 1 ? 'o' : '';
   function rendreDetail(ls, opts = {}) {
     if (!ls.length) return [];
     const ref0 = ls[0].ch, OR = '#C9A227', BL = '#3F63C7';
@@ -111,8 +153,8 @@
     const thead = `${colgroup}<thead><tr class="grp"><th rowspan="2" class="nm">Magasin</th><th colspan="11" class="ml" style="--c:${BL}">Manager Leader</th><th colspan="11" class="me" style="--c:${OR}">Magasin d’Excellence</th></tr>
       <tr><th class="sc ml">Note</th>${ref0.ml.map((c, i) => th('ml', i, c)).join('')}<th class="sc me">Note</th>${ref0.me.map((c, i) => th('me', i, c)).join('')}</tr></thead>`;
     const ligne = x => `<tr><td class="nm"><b>${esc(x.r.magasin)}</b><small>${esc(x.r.code)}${x.r.manager ? ' · ' + esc(x.r.manager) : ''}</small></td>
-      <td class="sc ${x.ch.sml.ok >= SEUIL ? 'q' : ''}">${x.ch.sml.ok}<small>/10</small></td>${x.ch.ml.map(cellule).join('')}
-      <td class="sc ${x.ch.sme.ok >= SEUIL ? 'q' : ''}">${x.ch.sme.ok}<small>/10</small></td>${x.ch.me.map(cellule).join('')}</tr>`;
+      <td class="sc ${classeNote(x.ch.sml.ok)}">${x.ch.sml.ok}<small>/10</small></td>${x.ch.ml.map(cellule).join('')}
+      <td class="sc ${classeNote(x.ch.sme.ok)}">${x.ch.sme.ok}<small>/10</small></td>${x.ch.me.map(cellule).join('')}</tr>`;
     // Regroupement par AR (ls est déjà trié par AR puis magasin)
     const groupes = []; ls.forEach(x => { const k = x.r.ar || '—'; const g = groupes[groupes.length - 1]; if (g && g.ar === k) g.l.push(x); else groupes.push({ ar: k, l: [x] }); });
     const pages = []; let cur = [], n = 0;
@@ -132,9 +174,9 @@
     return pages.map((rows, i) => `<div class="mlme-page mlme-detail" lang="fr">
       <header class="mc-head"><img src="assets/logo-optical-center.png" alt=""><div><div class="mc-sur">${esc(opts.periode || '')}</div><h1>Managers Leaders et Magasins d’Excellence – détail par magasin</h1><div class="mc-per">${esc(opts.perimetre || '')}</div></div><div class="md-pg">${i + 2} / ${pages.length + 1}</div></header>
       <table class="md-t">${thead}<tbody>${rows.join('')}</tbody></table>
-      <footer class="mc-pied"><span><i class="ok"></i>atteint <i class="ko"></i>pas encore <i class="na"></i>non renseigné · qualifié à partir de 7/10 · critères manuels saisis par les AR</span><span class="slogan">Entendre et voir UNIQUEMENT le <b>BIEN</b></span></footer>
+      <footer class="mc-pied"><span><i class="ok"></i>atteint <i class="ko"></i>pas encore <i class="na"></i>non renseigné · note <i class="q7"></i>7/10 ou plus = qualifié <i class="q6"></i>6/10 · critères manuels saisis par les AR</span><span class="slogan">Entendre et voir UNIQUEMENT le <b>BIEN</b></span></footer>
     </div>`);
   }
-  const api = { rendre, rendreDetail };
+  const api = { rendre, rendreDetail, ajuster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MlmeCockpit = api;
 })(typeof self !== 'undefined' ? self : this);

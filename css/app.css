@@ -682,6 +682,22 @@ body.mode-cloud .mode-cloud-seul{display:block}
 .mlme-page .mc-ar .t{background:#F6F1EF;font-weight:700}
 .mlme-page .mc-ar i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}.mlme-page .mc-ar i.or{background:#C9A227}.mlme-page .mc-ar i.bl{background:#3F63C7}
 .mlme-page .mc-pied{flex:none}
+/* 01/01/2027 : ajustements automatiques de la page 1 (MlmeCockpit.ajuster) pour lister tous les qualifiés */
+.mlme-page .mc-reste{margin:3px 0 0;font-size:10.5px;font-weight:700;color:#1E8A52}
+.mlme-page .mc-liste.mc-2col{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-content:start}
+.mlme-page .mc-liste.mc-2col .mc-reste{grid-column:1 / -1}
+.mlme-page .mc-liste.mc-2col .mc-l td.n{max-width:200px}.mlme-page .mc-liste.mc-2col .mc-l td.m{max-width:120px}
+.mlme-page.mc-dense{gap:6px;padding-top:18px;padding-bottom:16px}
+.mlme-page.mc-dense section{gap:3px}
+.mlme-page.mc-dense h3{margin:5px 0 2px}
+.mlme-page.mc-dense .mc-hero{padding:7px 16px}.mlme-page.mc-dense .mc-n{width:56px;height:56px;font-size:30px}
+.mlme-page.mc-dense .mc-b{margin:0;font-size:12px}.mlme-page.mc-dense .mc-bt{height:17px}.mlme-page.mc-dense .mc-bt span{line-height:17px;font-size:11px}
+.mlme-page.mc-dense .mc-minis{min-height:0;gap:10px;margin-top:0}.mlme-page.mc-dense .mc-mini h4{margin:0 0 2px;font-size:12px}.mlme-page.mc-dense .mc-mr{margin:1px 0;font-size:11px}.mlme-page.mc-dense .mc-mt{height:10px}
+.mlme-page.mc-dense .mc-l{font-size:10.5px}.mlme-page.mc-dense .mc-l td{padding:1px 4px}.mlme-page.mc-dense .mc-l td.s{font-size:11.5px}
+.mlme-page.mc-dense .mc-bandeau{padding-top:3px}
+.mlme-page.mc-ar-court .mc-ar tr:nth-child(2){display:none}
+.mlme-page.mc-ar-court .mc-ar{font-size:10px}.mlme-page.mc-ar-court .mc-ar th{font-size:8.5px;padding:0 2px}.mlme-page.mc-ar-court .mc-ar td{padding:0 3px}
+.mlme-page.mc-sans-ar .mc-bandeau{display:none}
 
 /* 06/11/2026 : liste sur 2 colonnes ou plus — colonne magasin plus large, nom en police réduite, pour l'identifier en entier */
 .cockpit.noms-fins .ck-liste th.nm{width:27%}
@@ -1049,9 +1065,11 @@ a.bouton[hidden]{display:none}
 .md-t td.nm b{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.md-t td.nm small{display:block;color:#888;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .md-t td.sc{font-size:13px;font-weight:800;background:#faf8f5}.md-t td.sc small{font-size:8px;font-weight:400;color:#888}
 .md-t td.sc.q{background:#1E8A52;color:#fff}.md-t td.sc.q small{color:#e8f5ee}
+.md-t td.sc.o{background:#E8761A;color:#fff}.md-t td.sc.o small{color:#fff1e3}
 .md-t td.ok{background:#e7f4ec;color:#1E6B42}.md-t td.ko{background:#fbe9e8;color:#B3261E}.md-t td.na{color:#aaa}
 .md-t td.cp{font-size:8.5px;line-height:1.2}.md-t td.cp span{white-space:nowrap}.md-t td.cp span.ok{color:#1E6B42;font-weight:700}.md-t td.cp span.ko{color:#B3261E;font-weight:700}.md-t td.cp span.na{color:#aaa}
 .md-t td.cp{background:#fff}.md-t td.cp.ok{background:#e7f4ec}.md-t td.cp.ko{background:#fff6f5}
 .md-t tr.ar td{background:#231F20;color:#fff;text-align:left;font-weight:700;font-size:10px;letter-spacing:.5px;padding:3px 8px}
 .md-t tbody tr:not(.ar){height:34px}
 .mlme-detail .mc-pied i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}.mlme-detail .mc-pied i.ok{background:#e7f4ec;border:1px solid #1E8A52}.mlme-detail .mc-pied i.ko{background:#fbe9e8;border:1px solid #B3261E}.mlme-detail .mc-pied i.na{background:#fff;border:1px solid #ccc}
+.mlme-detail .mc-pied i.q7{background:#1E8A52;border:1px solid #1E8A52}.mlme-detail .mc-pied i.q6{background:#E8761A;border:1px solid #E8761A}
