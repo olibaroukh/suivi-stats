@@ -85,7 +85,7 @@
           <h3>Part des succursales qui valident chaque critère</h3>${barres(ls, 'me', OR)}
           <div class="mc-minis">${minisRetard(ls, 'me', OR, compte)}</div>
           <h3>Qualifiés et plus proches de la qualification</h3><div class="mc-liste">${proches(ls, 'me', 'sme', false)}</div></section>
-        <section>${hero('Managers Leaders', ml, BL, 'Gain : une semaine de CP pour le manager')}
+        <section>${hero('Managers Leaders', ml, BL, 'Gain : 5 jours de CP pour le manager')}
           <h3>Part des succursales qui valident chaque critère</h3>${barres(ls, 'ml', BL)}
           <div class="mc-minis">${minisRetard(ls, 'ml', BL, compte)}</div>
           <h3>Qualifiés et plus proches de la qualification</h3><div class="mc-liste">${proches(ls, 'ml', 'sml', true)}</div></section>

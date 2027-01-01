@@ -456,7 +456,7 @@
       ${c.reporting.lignes.map(([l, x, ob, k]) => `<div><div class="v ${x == null ? '' : (k === 'CS' || k === 'CQ' ? x >= ob : x <= ob) ? 'ok' : 'ko'}">${pc(x)}</div><div class="l">${esc(t(l))}</div><div class="s">${esc(t('obj.'))} ${pc(ob, 0)}</div></div>`).join('')}</div>`, '', perReporting || (photo.sources.rentabilites && photo.sources.rentabilites.detail || '').split(' – ')[0]);
     const secRentaSal = section(t('Renta Salariale'), `<div class="mini"><div><div class="v ${c.rentaSal == null ? '' : c.rentaSal <= (mag.pays === 'FRANCE' ? 0.28 : 0.35) ? 'ok' : 'ko'}">${pc(c.rentaSal)}</div><div class="l">${esc(t('cumul de l’année'))}</div></div>${vignetteEffectif()}</div>`);
     const secChallenges = compact => section('Managers Leaders et Magasins d’Excellence', `<div class="grille2 chals">
-    ${challenge('LE MANAGER LEADER', 'Une semaine de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)', ch.ml, ch.sml, compact)}
+    ${challenge('LE MANAGER LEADER', '5 jours de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)', ch.ml, ch.sml, compact)}
     ${challenge('LE MAGASIN D’EXCELLENCE', '3 jours de CP pour toute l’équipe (effectif au 31 décembre, proratisé au temps de présence)', ch.me, ch.sme, compact)}
   </div>`);
     const pied1 = `<footer class="f-pied"><span>${esc(titreMois)} · ${esc(mag.magasin)}</span><span class="slogan">Entendre et voir UNIQUEMENT le <b>BIEN</b></span><span>1 / 2</span></footer>`;
