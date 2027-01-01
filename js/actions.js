@@ -96,6 +96,7 @@
         v = (agg.N.P || 0);
         const s = photo.groupe && photo.groupe.site && photo.groupe.site.sites;
         if (s && ind.sites && ind.sites !== 'aucun') for (const nom in s) {
+          if (nom === 'Total') continue; // ligne « Total des Sites » du mail : déjà la somme des sites (comptée deux fois avant le 01/01/2027)
           if (ind.sites === 'France' && nom !== 'France') continue;
           if (ind.sites === 'international' && nom === 'France') continue;
           v += (s[nom].caN || 0) * (taux[SITES_DEV[nom]] || 1);
