@@ -276,7 +276,7 @@
     };
     // 01/01/2027 : objectifs par pays saisis dans Réglages (succursales + franchises ensemble ; France = succursales France + franchises France).
     // Valeur à 0 ou absente : somme des objectifs des magasins, comme avant.
-    const objPaysReg = p => p === 'FRANCE' ? ((objS.succFrance || 0) + (objS.franchFrance || 0) || null) : (objS['pays' + p] || null);
+    const objPaysReg = p => p === 'FRANCE' ? ((objS.succFrance || 0) + (objS.franchFrance || 0) || null) : (objS['pays' + p] ? objS['pays' + p] * (taux[(ref.find(r => r.pays === p) || {}).devise || 'Euro'] || 1) : null);  // saisi en devise locale, converti en €
     const pays = paysL.map(p => { const l = ligne(p, act.filter(r => r.pays === p)), o = objPaysReg(p); if (o) { l.obj = o; l.posit = div(l.prev, o); } return l; });
     const total = ligne('TOTAL', act);
     if (pays.length && pays.every(l => l.obj)) { total.obj = pays.reduce((a, l) => a + l.obj, 0); total.posit = div(total.prev, total.obj); }
