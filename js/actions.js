@@ -23,7 +23,7 @@
     ];
     const pays = [...new Set(ref.map(r => r.pays).filter(Boolean))].sort();
     pays.forEach(p => base.push({ id: 'pays:' + p, lib: 'Pays – ' + p, f: r => r.pays === p }));
-    (Cockpit ? Cockpit.perimetres(ref) : []).filter(p => /^(ar:|groupe:|franchise:)/.test(p.id)).forEach(p => base.push({ id: p.id, lib: p.lib, f: p.filtre }));
+    (Cockpit ? Cockpit.perimetres(ref) : []).filter(p => /^(ar:|groupe:|franchise:)/.test(p.id) || p.id === 'paris').forEach(p => base.push({ id: p.id, lib: p.lib, f: p.filtre }));
     return base;
   }
   // Plusieurs pays : identifiant « pays:A|B|C »
@@ -232,7 +232,8 @@
       let prog = null;
       if (a.mode === 'auto' && r.valeur != null && a.objectif && a.objectif.valeur != null) {
         const cible = ['pct1', 'pct2', 'conf'].includes(mes.fmt) ? a.objectif.valeur / 100 : a.objectif.valeur;
-        prog = a.objectif.sens === '<=' ? (r.valeur <= cible ? 1 : cible / r.valeur) : (cible ? r.valeur / cible : null);
+        // cible négative (ex. RE ≥ -10 %) : le rapport valeur / cible n'a pas de sens → 1 si atteint, sinon écart relatif à la cible
+        prog = a.objectif.sens === '<=' ? (r.valeur <= cible ? 1 : cible / r.valeur) : cible < 0 ? (r.valeur >= cible ? 1 : Math.max(0, 1 - (cible - r.valeur) / Math.abs(cible))) : (cible ? r.valeur / cible : null);
       } else if (a.mode === 'manuel') prog = st === 'ok' ? 1 : null;
       return { a, r, st, prog };
     });
