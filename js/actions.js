@@ -56,6 +56,20 @@
     turnover: { lib: 'Turn-over (départs depuis janvier ÷ (effectif au 1er janvier + embauches))', fmt: 'pct1' },
   };
 
+  // Période du fichier de marges : « détail » de la source = texte de la cellule PERIODE suivi de « – N magasins ».
+  // Reconnaît des dates jj/mm/aaaa, des mois mm/aaaa ou aaaa-mm(-jj) (deux bornes) ; renvoie « du 01/12/2025 au 30/11/2026 », ou '' si illisible.
+  function periodeMarges(detail) {
+    const t = String(detail || '').replace(/\s+[–-]\s+\d+\s+magasins?\s*$/i, '');
+    const p2 = n => String(n).padStart(2, '0'), dernier = (a, m) => new Date(a, m, 0).getDate();
+    const d = [];
+    for (const m of t.matchAll(/(\d{4})-(\d{1,2})(?:-(\d{1,2}))?|(?:(\d{1,2})\/)?(\d{1,2})\/(\d{4})/g)) {
+      if (m[1]) d.push({ a: +m[1], m: +m[2], j: m[3] ? +m[3] : null });
+      else d.push({ a: +m[6], m: +m[5], j: m[4] ? +m[4] : null });
+    }
+    if (d.length < 2) return '';
+    const [x, y] = [d[0], d[d.length - 1]];
+    return `du ${p2(x.j || 1)}/${p2(x.m)}/${x.a} au ${p2(y.j || dernier(y.a, y.m))}/${p2(y.m)}/${y.a}`;
+  }
   function calculer(a, photo, ref, taux, ctx = {}) {
     const Cockpit = root.Cockpit, ind = a.indicateur || {}, mes = MESURES[ind.mesure];
     if (!mes || !photo) return { valeur: null, texte: '–' };
@@ -82,7 +96,11 @@
       case 'ouvertures': v = actifs.filter(r => { const d = String(r.ouverture || ''); const an = (d.match(/(\d{4})/) || [])[1]; return +an === photo.annee; }).length; break;
       case 're': v = C('re'); break;
       case 'marge': v = C('marge'); break;
-      case 'marge12': { const n = agg.N, ca = (n.CA || 0) + (n.CC || 0) + (n.CE || 0) + (n.CG || 0), mg = (n.CB || 0) + (n.CD || 0) + (n.CF || 0) + (n.CH || 0); v = ca ? mg / ca : null; break; }
+      case 'marge12': {
+        // 01/01/2027 : pour la France, valeur du fichier de marges « Total France Hors Internet » (sans le site internet) quand elle est connue
+        const hi = photo.sources && photo.sources.marges && photo.sources.marges.horsInternet;
+        if (hi && hi.ca && ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) { v = hi.marge / hi.ca; extra = 'succursales France hors site internet'; break; }
+        const n = agg.N, ca = (n.CA || 0) + (n.CC || 0) + (n.CE || 0) + (n.CG || 0), mg = (n.CB || 0) + (n.CD || 0) + (n.CF || 0) + (n.CH || 0); v = ca ? mg / ca : null; break; }
       case 'rentaSal': v = C('rentaSal'); break;
       case 'mdc': v = C('mdc'); break;
       case 'indus': v = agg.N.BV; break;
@@ -116,7 +134,11 @@
     let per = '';
     if (mes.periode === 'reporting') { const x = src('rentabilites'), mm = String((x && (x.periode && x.periode.au)) || (x && x.detail) || '').match(/(\d{4})-(\d{2})/); if (mm) per = `à fin ${MOIS[+mm[2] - 1]} ${mm[1]}`; }
     else if (mes.periode === 'restes') { const x = src('restes_dus'); if (x && x.periode) per = `au ${x.periode.au.split('-').reverse().join('/')}`; }
-    else if (mes.periode === 'glissant') { const d = new Date(photo.annee - 1, photo.mois, 1); per = `de ${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} à ${String(photo.mois).padStart(2, '0')}/${photo.annee}`; }
+    else if (mes.periode === 'glissant') {
+      // 01/01/2027 : période réelle du fichier de marges (cellule PERIODE de T07-MARGES, ex. du 01/12/2025 au 30/11/2026) ; à défaut, 12 mois finissant au mois de la photo
+      const x = src('marges'), lu = x ? periodeMarges(x.periodeTexte || x.detail) : '';
+      if (lu) per = lu; else { const d = new Date(photo.annee - 1, photo.mois, 1); per = `de ${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} à ${String(photo.mois).padStart(2, '0')}/${photo.annee}`; }
+    }
     else if (mes.periode === 'mois') per = `à fin ${MOIS[photo.mois - 1]} ${photo.annee}`;
     const proj = a.objectif && a.objectif.projection && ['ca', 'ouvertures', 'visOphta', 'visOrl'].includes(ind.mesure) && v != null ? v * 12 / m : null;
     return { valeur: v, projection: proj, texte: formater(v, mes.fmt), extra: [extra, proj != null ? `prév. ${formater(proj, mes.fmt)}` : '', per].filter(Boolean).join(' · ') };
@@ -215,6 +237,6 @@
     </div>`;
   }
 
-  const api = { MESURES, perimetres, calculer, rendre, rendrePole, POLE_MODELE_2026, formater };
+  const api = { MESURES, perimetres, calculer, rendre, rendrePole, POLE_MODELE_2026, formater, periodeMarges };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Actions = api;
 })(typeof self !== 'undefined' ? self : this);

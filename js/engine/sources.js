@@ -21,7 +21,15 @@
                   CE: pick('MSA|CAHT'), CF: pick('MSA|MARGE'), CG: pick('AUDIO|CAHT'), CH: pick('AUDIO|MARGE') };
     const out = {};
     for (const r of R.slice(h + 1)) { const c = code(r[ci]); if (!c) continue; out[c] = {}; for (const k in map) out[c][k] = map[k] >= 0 ? num(r[map[k]]) : null; }
-    return { out, missing: Object.keys(map).filter(k => map[k] < 0), periode: (R.find(r => r && r.includes('PERIODE')) || []).filter(Boolean).pop() };
+    // 01/01/2027 : ligne « Total France Hors Internet » (somme des magasins sans le site internet) : CA HT et marge du bloc TOTAL
+    let horsInternet = null;
+    const lh = R.slice(h + 1).find(r => r && r.some(v => /HORS\s+INTERNET/i.test(String(v == null ? '' : v))));
+    if (lh) {
+      const nums = lh.map(num).filter(v => v != null); let ca = num(lh[pick('TOTAL|CAHT')]), mg = num(lh[pick('TOTAL|MARGE')]);
+      if (ca == null || mg == null) { ca = nums[nums.length - 5]; mg = nums[nums.length - 3]; } // repli : 5e et 3e nombres avant la fin (CA HT et marge du bloc TOTAL)
+      if (ca && mg != null) horsInternet = { ca, marge: mg };
+    }
+    return { out, missing: Object.keys(map).filter(k => map[k] < 0), periode: (R.find(r => r && r.includes('PERIODE')) || []).filter(Boolean).pop(), horsInternet };
   }
 
   // T12_RENTASAL (France ou International) → onglet cumulé « CLASSE PAR DR … »

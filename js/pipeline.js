@@ -173,7 +173,11 @@
     // 4. Sources Excel / CSV
     if (autres.marges) { const o = {}; autres.marges.forEach(x => Object.assign(o, Sources.marges(XLSX, x.wb).out));
       for (const c in o) { const r = o[c]; const a = ['CA','CC','CE','CG'].reduce((t, k) => t + (r[k] || 0), 0), m = ['CB','CD','CF','CH'].reduce((t, k) => t + (r[k] || 0), 0); r.CI = a ? m / a : null; }
-      poser('marges', o, Sources.marges(XLSX, autres.marges[0].wb).periode); }
+      poser('marges', o, Sources.marges(XLSX, autres.marges[0].wb).periode);
+      // 01/01/2027 : total « France hors site internet » du fichier + texte de période (Actions de l'Année, point « Marge brute produits »)
+      const lus = autres.marges.map(x => Sources.marges(XLSX, x.wb)), hi = lus.find(x => x.horsInternet);
+      sources.marges.periodeTexte = lus[0].periode || '';
+      if (hi) sources.marges.horsInternet = hi.horsInternet; }
     if (autres.renta_sal) { const o = {}; autres.renta_sal.forEach(x => Object.assign(o, Sources.rentaSal(XLSX, x.wb).out)); poser('renta_sal', o, Sources.rentaSal(XLSX, autres.renta_sal[0].wb).periode); }
     if (un('restes_dus')) {
       const per = await periodeRestes(un('restes_dus').buf);
@@ -290,7 +294,8 @@
         let n = 0;
         for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (!prev) continue; COLONNES_SOURCE[src].forEach(k => { if (prev.N[k] != null) { mag[c].N[k] = prev.N[k]; n++; } }); }
         if (n) { sources[src] = { statut: 'repris', detail: 'valeurs du mois précédent' };
-          const pp = photoPrecedente.sources && photoPrecedente.sources[src]; if (pp && pp.periode) sources[src].periode = pp.periode; }
+          const pp = photoPrecedente.sources && photoPrecedente.sources[src]; if (pp && pp.periode) sources[src].periode = pp.periode;
+          if (pp && pp.periodeTexte) sources[src].periodeTexte = pp.periodeTexte; if (pp && pp.horsInternet) sources[src].horsInternet = pp.horsInternet; }
       }
       if (!sources.cosium_n1 || sources.cosium_n1.statut === 'absent') { for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (prev) mag[c].N1 = prev.N1 || {}; } }
     }
