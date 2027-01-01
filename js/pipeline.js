@@ -303,6 +303,12 @@
       }
       if (!sources.cosium_n1 || sources.cosium_n1.statut === 'absent') { for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (prev) mag[c].N1 = prev.N1 || {}; } }
     }
+    // 01/01/2027 : l'objectif annuel est le même toute l'année ; si les fichiers Cosium du mois n'en contiennent pas (décembre 2026), on reprend celui du mois précédent
+    if (photoPrecedente && photoPrecedente.annee === annee) {
+      let nO = 0;
+      for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (mag[c].N.O == null && prev && prev.N && prev.N.O != null) { mag[c].N.O = prev.N.O; nO++; } }
+      if (nO) alertes.push(`Objectif annuel absent des fichiers Cosium pour ${nO} magasin(s) : repris du mois précédent`);
+    }
     // Activité OC Mobile (artefact) : fichier du mois, sinon celui du mois précédent
     let ocmActivite = null;
     if (autres.ocm_act) {

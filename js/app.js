@@ -505,8 +505,20 @@
     $('#fi-photo').innerHTML = ks.length ? ks.map(k => `<option value="${k}">${MOIS[+k.slice(5) - 1]} ${k.slice(0, 4)}</option>`).join('') : '<option value="">Aucun mois enregistré</option>';
     if (ks.length) await chargerPhoto(ks[0]);
   }
+  // 01/01/2027 : photos déjà enregistrées sans objectif annuel (décembre 2026) : on reprend celui du mois précédent de la même année, sans rien réécrire
+  async function reporterObjectifs(ph, k) {
+    try {
+      if (!ph || !ph.magasins || !k) return ph;
+      const manque = Object.keys(ph.magasins).filter(c => ((ph.magasins[c] || {}).N || {}).O == null);
+      if (!manque.length) return ph;
+      let kp = k, prev = null;
+      for (let i = 0; i < 3 && !prev; i++) { kp = moisPrec(kp); if (kp.slice(0, 4) !== k.slice(0, 4)) break; prev = await Store.lireJSON(`donnees/${kp}/photo.json`).catch(() => null); }
+      if (prev && prev.magasins) manque.forEach(c => { const o = ((prev.magasins[c] || {}).N || {}).O; if (o != null && ph.magasins[c].N) ph.magasins[c].N.O = o; });
+    } catch (e) {}
+    return ph;
+  }
   async function chargerPhoto(k) {
-    S.photo = k ? await Store.lireJSON(`donnees/${k}/photo.json`) : null;
+    S.photo = k ? await reporterObjectifs(await Store.lireJSON(`donnees/${k}/photo.json`), k) : null;
     S.chal = S.photo ? await Store.lireJSON(`config/challenges-${S.photo.annee}.json`).catch(() => null) : null;
     S.tauxCh = await tauxChange();
     { const cp = await Store.lireJSON('config/cockpit-paris.json').catch(() => null); if (cp && cp.codes) { Cockpit.definirParis(cp.codes); try { remplirPerimetres(); } catch (e) {} } }
@@ -740,7 +752,7 @@
     const k = $('#ck-photo').value; if (!k) return;
     if ($('#ck-theme').value === 'actions' || $('#ck-theme').value === 'pole') { ACT.type = $('#ck-theme').value; modeActions(true); await afficherActions(k); return true; }
     modeActions(false);
-    if (CK.cle !== k) { CK.photo = await Store.lireJSON(`donnees/${k}/photo.json`); CK.cle = k; }
+    if (CK.cle !== k) { CK.photo = await reporterObjectifs(await Store.lireJSON(`donnees/${k}/photo.json`), k); CK.cle = k; }
     const p = CK.perims.find(x => x.id === $('#ck-perim').value); if (!p || !CK.photo) return;
     const thChoisi = $('#ck-theme').value; let tri = $('#ck-tri').value;
     if (tri === '__theme') tri = thChoisi !== 'siege' ? Cockpit.THEMES[thChoisi].tri : 'code';
@@ -1810,7 +1822,7 @@
   // Dates d'arrivée habituelles (jour du mois suivant) ; null = pas de date fixe
   const ATTENDU_LE = { cosium_n: 1, cosium_n1: 1, stat_indiv: 1, confidence: 5, restes_dus: 7, avoirs: 5, site: 1, lyleoo: 5, ocm: 5 };
   const A = { photos: {} };
-  async function photoMois(k) { if (!k) return null; if (!(k in A.photos)) A.photos[k] = await Store.lireJSON(`donnees/${k}/photo.json`); return A.photos[k]; }
+  async function photoMois(k) { if (!k) return null; if (!(k in A.photos)) A.photos[k] = await reporterObjectifs(await Store.lireJSON(`donnees/${k}/photo.json`), k); return A.photos[k]; }
   const moisPrec = k => { let [a, m] = k.split('-').map(Number); m--; if (!m) { m = 12; a--; } return `${a}-${pad(m)}`; };
   // 07/11/2026 : relève automatique de la boîte Zimbra (chaque nuit) — ce qui est arrivé par mail et quand
   async function afficherReleve(k, d, ph) {
