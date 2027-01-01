@@ -301,7 +301,14 @@
       return { nom, nb: rs.filter(estActif).length, ca: n.P, obj: ob, posit: (n.P != null && ob) ? n.P * 12 / m / ob : null, ndv: n.U, prot: n.AX };
     });
     { const a = mobile[0], b = mobile[1], ob = (a.obj || 0) + (b.obj || 0), ca = (a.ca || 0) + (b.ca || 0); mobile.push({ nom: 'Total', nb: a.nb + b.nb, ca, obj: ob, posit: ob ? ca * 12 / m / ob : null, ndv: (a.ndv || 0) + (b.ndv || 0), prot: (a.prot || 0) + (b.prot || 0), tot: true }); }
-    const groupe = { obj: objS.groupe, ca: total.ca, posit: objS.groupe && total.prev != null ? total.prev / objS.groupe : null };
+    // 01/01/2027 : le CA groupe = magasins + camions + sites internet (même définition que le point 1 des Actions de l'Année)
+    const caSite = site ? site.total.ca : 0;
+    let caSiteN1 = 0; if (st && st.sites) for (const [k, , dev] of SITES) caSiteN1 += ((st.sites[k] || {}).caN1 || 0) * (taux[dev] || 1);
+    const caMag1 = total.evol != null && total.evol > -1 ? (total.ca || 0) / (1 + total.evol) : null;
+    const caGroupe = (total.ca || 0) + caSite;
+    const groupe = { obj: objS.groupe, ca: caGroupe, evol: caMag1 != null && caMag1 + caSiteN1 ? caGroupe / (caMag1 + caSiteN1) - 1 : total.evol,
+      prev: total.prev != null ? total.prev + caSite * 12 / m : null,
+      posit: objS.groupe && total.prev != null ? (total.prev + caSite * 12 / m) / objS.groupe : null };
     return { type: 'siege', photo, pays, total, succ, succTot, segments, taux, site, confidence, mdc, mdcObj: objS.mdc, visites, mobile, groupe };
   }
 
@@ -495,13 +502,13 @@
     const donut = `<div class="sg-donut"><svg width="104" height="104" viewBox="0 0 104 104">${arcs}</svg><div class="sg-leg">${segs.map(s => `<div><i style="background:${s.coul}"></i>${esc(s.nom)}<b>${nb(s.v / somme * 100)} %</b></div>`).join('')}</div></div>`;
 
     // Bandeau de tête
-    const progCA = g.obj ? Math.min(1, (t.ca || 0) / g.obj) : 0, attendu = g.obj ? md.photo.mois / 12 : 0;
+    const progCA = g.obj ? Math.min(1, (g.ca || 0) / g.obj) : 0, attendu = g.obj ? md.photo.mois / 12 : 0;
     const heros = `<div class="sg-heros">
-      <div class="sg-ca"><div class="l">CA généré groupe · cumul</div><div class="v">${f(t.ca, 'k')}</div>
-        <div class="evo ${t.evol >= 0 ? 'ok' : 'ko'}">${t.evol >= 0 ? '▲' : '▼'} ${f(t.evol, 'evol')} vs N-1</div>
+      <div class="sg-ca"><div class="l">CA généré groupe · cumul <small>(site internet inclus)</small></div><div class="v">${f(g.ca, 'k')}</div>
+        <div class="evo ${g.evol >= 0 ? 'ok' : 'ko'}">${g.evol >= 0 ? '▲' : '▼'} ${f(g.evol, 'evol')} vs N-1</div>
         <div class="sg-prog"><i style="width:${(progCA * 100).toFixed(1)}%"></i><b style="left:${(attendu * 100).toFixed(1)}%" title="rythme attendu"></b></div>
         <div class="s">${nb(progCA * 100)} % de l’objectif groupe ${f(g.obj, 'k')} · repère : ${nb(attendu * 100)} % de l’année écoulée</div></div>
-      <div class="sg-ring">${anneau(g.posit, 112, 12, coulPosit(g.posit), f(g.posit, 'pct0'))}<div class="s"><b class="sg-ring-t">Positionnement groupe</b>prévisionnel ${f(t.prev, 'k')}<br>objectif groupe ${f(g.obj, 'k')}</div></div>
+      <div class="sg-ring">${anneau(g.posit, 112, 12, coulPosit(g.posit), f(g.posit, 'pct0'))}<div class="s"><b class="sg-ring-t">Positionnement groupe</b>prévisionnel ${f(g.prev, 'k')}<br>objectif groupe ${f(g.obj, 'k')}</div></div>
       <div class="sg-kpis">
         <div><div class="v">${nb(t.succ + t.fr)}</div><div class="l">magasins</div><div class="s">${t.succ} succ. · ${t.fr} franch.</div></div>
         <div><div class="v">${nb(t.sup12)}</div><div class="l">magasins à prévisionnel ≥ 1,2 M€</div><div class="s">${nb(t.sup12 / Math.max(1, t.succ + t.fr) * 100)} % du réseau</div></div>
