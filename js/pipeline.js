@@ -178,7 +178,11 @@
       const lus = autres.marges.map(x => Sources.marges(XLSX, x.wb)), hi = lus.find(x => x.horsInternet);
       sources.marges.periodeTexte = lus[0].periode || '';
       if (hi) sources.marges.horsInternet = hi.horsInternet; }
-    if (autres.renta_sal) { const o = {}; autres.renta_sal.forEach(x => Object.assign(o, Sources.rentaSal(XLSX, x.wb).out)); poser('renta_sal', o, Sources.rentaSal(XLSX, autres.renta_sal[0].wb).periode); }
+    if (autres.renta_sal) { const o = {}; autres.renta_sal.forEach(x => Object.assign(o, Sources.rentaSal(XLSX, x.wb).out)); poser('renta_sal', o, Sources.rentaSal(XLSX, autres.renta_sal[0].wb).periode);
+      // 01/01/2027 : total France du fichier + texte de période (Actions de l'Année, point « Rentabilité salariale France »)
+      const lus = autres.renta_sal.map(x => Sources.rentaSal(XLSX, x.wb)), tf = lus.find(x => x.totalFrance);
+      sources.renta_sal.periodeTexte = lus[0].periode || '';
+      if (tf) sources.renta_sal.totalFrance = tf.totalFrance; }
     if (un('restes_dus')) {
       const per = await periodeRestes(un('restes_dus').buf);
       poser('restes_dus', Sources.restesDus(XLSX, un('restes_dus').wb).out, per ? `du ${fr(per.du)} au ${fr(per.au)}` : un('restes_dus').nom);
@@ -295,7 +299,7 @@
         for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (!prev) continue; COLONNES_SOURCE[src].forEach(k => { if (prev.N[k] != null) { mag[c].N[k] = prev.N[k]; n++; } }); }
         if (n) { sources[src] = { statut: 'repris', detail: 'valeurs du mois précédent' };
           const pp = photoPrecedente.sources && photoPrecedente.sources[src]; if (pp && pp.periode) sources[src].periode = pp.periode;
-          if (pp && pp.periodeTexte) sources[src].periodeTexte = pp.periodeTexte; if (pp && pp.horsInternet) sources[src].horsInternet = pp.horsInternet; }
+          if (pp && pp.periodeTexte) sources[src].periodeTexte = pp.periodeTexte; if (pp && pp.horsInternet) sources[src].horsInternet = pp.horsInternet; if (pp && pp.totalFrance) sources[src].totalFrance = pp.totalFrance; }
       }
       if (!sources.cosium_n1 || sources.cosium_n1.statut === 'absent') { for (const c in mag) { const prev = photoPrecedente.magasins[c] || (anciens[c] && photoPrecedente.magasins[anciens[c]]); if (prev) mag[c].N1 = prev.N1 || {}; } }
     }

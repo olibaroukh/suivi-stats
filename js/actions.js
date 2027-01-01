@@ -39,7 +39,7 @@
     re: { lib: 'RE (reporting trimestriel)', fmt: 'pct1', periode: 'reporting' },
     marge: { lib: 'Marge produits (reporting trimestriel)', fmt: 'pct1', periode: 'reporting' },
     marge12: { lib: 'Marge brute produits (12 mois glissants)', fmt: 'pct1', periode: 'glissant' },
-    rentaSal: { lib: 'Rentabilité salariale', fmt: 'pct1', periode: 'mois' },
+    rentaSal: { lib: 'Rentabilité salariale', fmt: 'pct1', periode: 'renta' },
     mdc: { lib: 'Taux de MdC', fmt: 'pct1' },
     indus: { lib: 'Taux d’indus', fmt: 'pct2', periode: 'restes' },
     note: { lib: 'Note Google moyenne', fmt: 'note' },
@@ -69,6 +69,16 @@
     if (d.length < 2) return '';
     const [x, y] = [d[0], d[d.length - 1]];
     return `du ${p2(x.j || 1)}/${p2(x.m)}/${x.a} au ${p2(y.j || dernier(y.a, y.m))}/${p2(y.m)}/${y.a}`;
+  }
+  // Période du fichier de renta salariale : « Cumulé de Janvier à fin Novembre 2026 » → « du 01/01/2026 au 30/11/2026 » ('' si illisible)
+  function periodeRenta(detail) {
+    const MS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+    const t = String(detail || '').replace(/\s+[–-]\s+\d+\s+magasins?\s*$/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const m = t.match(/de\s+([a-z]+)\s+a\s+(?:fin\s+)?([a-z]+)\s+(\d{4})/);
+    if (!m) return '';
+    const a = MS.indexOf(m[1]), b = MS.indexOf(m[2]); if (a < 0 || b < 0) return '';
+    const p2 = n => String(n).padStart(2, '0');
+    return `du 01/${p2(a + 1)}/${m[3]} au ${p2(new Date(+m[3], b + 1, 0).getDate())}/${p2(b + 1)}/${m[3]}`;
   }
   function calculer(a, photo, ref, taux, ctx = {}) {
     const Cockpit = root.Cockpit, ind = a.indicateur || {}, mes = MESURES[ind.mesure];
@@ -101,7 +111,12 @@
         const hi = photo.sources && photo.sources.marges && photo.sources.marges.horsInternet;
         if (hi && hi.ca && ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) { v = hi.marge / hi.ca; extra = 'succursales France hors site internet'; break; }
         const n = agg.N, ca = (n.CA || 0) + (n.CC || 0) + (n.CE || 0) + (n.CG || 0), mg = (n.CB || 0) + (n.CD || 0) + (n.CF || 0) + (n.CH || 0); v = ca ? mg / ca : null; break; }
-      case 'rentaSal': v = C('rentaSal'); break;
+      case 'rentaSal': {
+        // 01/01/2027 : pour la France, valeur du fichier de renta salariale (ligne « TOTAL France » : coût salaires ÷ CA HT cumulés) quand elle est connue
+        const tf = photo.sources && photo.sources.renta_sal && photo.sources.renta_sal.totalFrance;
+        if (tf && tf.ca && ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) { v = tf.cout / tf.ca; extra = 'total France du fichier'; break; }
+        v = C('rentaSal'); break;
+      }
       case 'mdc': v = C('mdc'); break;
       case 'indus': v = agg.N.BV; break;
       case 'note': v = C('note'); break;
@@ -138,6 +153,11 @@
       // 01/01/2027 : période réelle du fichier de marges (cellule PERIODE de T07-MARGES, ex. du 01/12/2025 au 30/11/2026) ; à défaut, 12 mois finissant au mois de la photo
       const x = src('marges'), lu = x ? periodeMarges(x.periodeTexte || x.detail) : '';
       if (lu) per = lu; else { const d = new Date(photo.annee - 1, photo.mois, 1); per = `de ${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} à ${String(photo.mois).padStart(2, '0')}/${photo.annee}`; }
+    }
+    else if (mes.periode === 'renta') {
+      // période du fichier T12_RENTASAL (ex. « Cumulé de Janvier à fin Novembre 2026 » → du 01/01/2026 au 30/11/2026) ; à défaut, fin du mois de la photo
+      const x = src('renta_sal'), lu = x ? periodeRenta(x.periodeTexte || x.detail) : '';
+      per = lu || `à fin ${MOIS[photo.mois - 1]} ${photo.annee}`;
     }
     else if (mes.periode === 'mois') per = `à fin ${MOIS[photo.mois - 1]} ${photo.annee}`;
     const proj = a.objectif && a.objectif.projection && ['ca', 'ouvertures', 'visOphta', 'visOrl'].includes(ind.mesure) && v != null ? v * 12 / m : null;
@@ -237,6 +257,6 @@
     </div>`;
   }
 
-  const api = { MESURES, perimetres, calculer, rendre, rendrePole, POLE_MODELE_2026, formater, periodeMarges };
+  const api = { MESURES, perimetres, calculer, rendre, rendrePole, POLE_MODELE_2026, formater, periodeMarges, periodeRenta };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Actions = api;
 })(typeof self !== 'undefined' ? self : this);
