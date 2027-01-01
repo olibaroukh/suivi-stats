@@ -99,7 +99,7 @@
       case 'marge12': {
         // 01/01/2027 : pour la France, valeur du fichier de marges « Total France Hors Internet » (sans le site internet) quand elle est connue
         const hi = photo.sources && photo.sources.marges && photo.sources.marges.horsInternet;
-        if (hi && hi.ca && ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) { v = hi.marge / hi.ca; extra = 'France hors site internet'; break; }
+        if (hi && hi.ca && ['france_succ', 'france_succ_mag'].includes(ind.perimetre || '')) { v = hi.marge / hi.ca; extra = 'succursales France hors site internet'; break; }
         const n = agg.N, ca = (n.CA || 0) + (n.CC || 0) + (n.CE || 0) + (n.CG || 0), mg = (n.CB || 0) + (n.CD || 0) + (n.CF || 0) + (n.CH || 0); v = ca ? mg / ca : null; break; }
       case 'rentaSal': v = C('rentaSal'); break;
       case 'mdc': v = C('mdc'); break;
