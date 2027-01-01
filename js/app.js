@@ -960,9 +960,19 @@
     $('#ck-print').onclick = () => { document.body.classList.add('impression-cockpit'); window.print(); setTimeout(() => document.body.classList.remove('impression-cockpit'), 500); };
   }
   async function brancherObjSiege() {
-    const a = $('#imp-annee').value, LIB = { groupe: 'Groupe (€)', franchFrance: 'Franchises France (€)', succFrance: 'Succursales France (€)', paysESPAGNE: 'Espagne, succ. + franch. (€)', paysBELGIQUE: 'Belgique (€)', paysLUXEMBOURG: 'Luxembourg (€)', paysSUISSE: 'Suisse (€)', paysISRAEL: 'Israël (€)', paysCANADA: 'Canada (€)', 'paysROYAUME-UNI': 'Royaume-Uni (€)', paysIRLANDE: 'Irlande (€)', siteFrance: 'Site France (€)', siteIsrael: 'Site Israël (₪)', siteUK: 'Site UK (£)', siteCanada: 'Site Canada ($)', mobileSucc: 'OC Mobile succ. (€)', mobileFranchise: 'OC Mobile franch. (€)', mdc: 'Taux de MdC (ex. 0,66)' };
+    const a = $('#imp-annee').value;
+    // Écran en 4 blocs : groupe, magasins (devise locale pour les pays), OC Mobile, sites internet (devise locale)
+    const GROUPES = [
+      ['Groupe', [['groupe', 'Objectif groupe (€)']]],
+      ['Magasins — objectif annuel, succursales + franchises', [['succFrance', 'France · succursales (€)'], ['franchFrance', 'France · franchises (€)'], ['paysESPAGNE', 'Espagne (€)'], ['paysBELGIQUE', 'Belgique (€)'], ['paysLUXEMBOURG', 'Luxembourg (€)'], ['paysSUISSE', 'Suisse (CHF)'], ['paysISRAEL', 'Israël (₪)'], ['paysCANADA', 'Canada ($)'], ['paysROYAUME-UNI', 'Royaume-Uni (£)'], ['paysIRLANDE', 'Irlande (€)']]],
+      ['OC Mobile', [['mobileSucc', 'Succursales (€)'], ['mobileFranchise', 'Franchises (€)']]],
+      ['Sites internet', [['siteFrance', 'France (€)'], ['siteIsrael', 'Israël (₪)'], ['siteUK', 'Royaume-Uni (£)'], ['siteCanada', 'Canada ($)']]],
+      ['Autre', [['mdc', 'Taux de MdC (ex. 0,66)']]]
+    ];
     const o = Object.assign({}, Cockpit.SIEGE_DEFAUT, (await Store.lireJSON(`config/objectifs-siege-${a}.json`)) || {});
-    $('#siege-champs').innerHTML = Object.keys(LIB).map(k => `<label class="muted">${LIB[k]} <input data-k="${k}" type="number" step="any" value="${o[k]}" style="width:120px"></label>`).join('');
+    $('#siege-champs').style.display = 'block';
+    $('#siege-champs').innerHTML = GROUPES.map(([titre, cs]) => `<div style="margin:0 0 12px"><div style="font-weight:700;margin-bottom:4px">${titre}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 18px">`
+      + cs.map(([k, lib]) => `<label class="muted" style="display:flex;justify-content:space-between;align-items:center;gap:8px">${lib} <input data-k="${k}" type="number" step="any" value="${o[k]}" style="width:130px"></label>`).join('') + '</div></div>').join('');
     $('#btn-siege').onclick = async () => { const x = {}; document.querySelectorAll('#siege-champs input').forEach(i => x[i.dataset.k] = +i.value); await Store.ecrireJSON(`config/objectifs-siege-${$('#imp-annee').value}.json`, x); $('#siege-info').textContent = 'Enregistré pour ' + $('#imp-annee').value; CK.cle = null; };
   }
   async function brancherTaux() {
