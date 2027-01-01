@@ -21,17 +21,17 @@
     return `<div class="mc-mini"><h4>${esc(titre)}</h4>${lignes.map(([l, ok]) => { const p = pct(ok, n);
       return `<div class="mc-mr"><span>${esc(l)}</span><div class="mc-mt"><div style="width:${Math.max(p, 0.5)}%;background:${couleur}"></div></div><em>${String(p).replace('.', ',')} %</em></div>`; }).join('')}</div>`;
   }
-  // 01/01/2027 : TOUS les qualifiés (7/10 ou plus) sont listés ; s'il y en a moins de MIN_LIGNES, on complète avec les plus proches
-  // (jamais moins de 8 lignes tant que la place le permet). Si la page est trop pleine, ajuster() resserre, passe en 2 colonnes,
+  // 01/01/2027 : TOUS les qualifiés (7/10 ou plus, en vert) sont listés, puis la liste est complétée par les non qualifiés les plus proches
+  // (6/10 en orange) jusqu'en bas de la zone, sans resserrer. Si les qualifiés ne tiennent pas, ajuster() resserre, passe en 2 colonnes,
   // condense puis retire le récap par AR (dans cet ordre) avant de couper des lignes.
-  const MIN_LIGNES = 10;
+  const MAX_LIGNES = 60; // qualifiés puis les plus proches : la liste est remplie jusqu'en bas de page (ajuster() coupe ce qui ne tient pas)
   function proches(ls, cle, sc, avecManager) {
     const tri = ls.slice().sort((a, b) => b.ch[sc].ok - a.ch[sc].ok || String(a.r.magasin).localeCompare(String(b.r.magasin)));
     const nq = tri.filter(x => x.ch[sc].ok >= SEUIL).length;
-    const l = tri.slice(0, Math.max(nq, MIN_LIGNES));
+    const l = tri.slice(0, Math.max(nq, MAX_LIGNES));
     if (!l.length) return '<p class="mc-vide">Aucune succursale.</p>';
     return `<table class="mc-l"><tbody>${l.map(x => { const manque = x.ch[cle].filter(c => c[2].s !== 'ok').map(c => court(c[0]));
-      return `<tr class="${x.ch[sc].ok >= SEUIL ? 'q' : ''}"><td class="s">${x.ch[sc].ok}<small>/10</small></td><td class="n"><b>${esc(x.r.magasin)}</b>${avecManager && x.r.manager ? ` <small>· ${esc(x.r.manager)}</small>` : ''}</td>
+      return `<tr class="${x.ch[sc].ok >= SEUIL ? 'q' : x.ch[sc].ok === SEUIL - 1 ? 'o' : ''}"><td class="s">${x.ch[sc].ok}<small>/10</small></td><td class="n"><b>${esc(x.r.magasin)}</b>${avecManager && x.r.manager ? ` <small>· ${esc(x.r.manager)}</small>` : ''}</td>
         <td class="m">${(x.ch[sc].ok >= SEUIL ? '<span class="ok">Qualifié</span>' + (manque.length ? ' · reste : ' + esc(manque.join(', ')) : '') : 'Manque : ' + esc(manque.join(', ')))}</td></tr>`; }).join('')}</tbody></table>`;
   }
   // 27/12/2026 : sous chaque colonne, le détail des DEUX critères (sur les 10) les plus en retard (part de succursales qui le valident la plus basse) ;
@@ -104,19 +104,20 @@
     if (!page || !page.querySelectorAll) return;
     const boites = [...page.querySelectorAll('.mc-liste')];
     const debordeBoite = b => { const bas = b.getBoundingClientRect().bottom; return [...b.querySelectorAll('tr')].some(tr => tr.getBoundingClientRect().bottom > bas + 0.5); };
+    const debordeQ = b => { const bas = b.getBoundingClientRect().bottom; return [...b.querySelectorAll('tr.q')].some(tr => tr.getBoundingClientRect().bottom > bas + 0.5); }; // les lignes de complément (non qualifiés) ne déclenchent aucun resserrement
     // les deux colonnes ont le même bloc de détail en hauteur : les deux listes « qualifiés » démarrent alors à la même hauteur
     const minis = [...page.querySelectorAll('.mc-minis')];
     const aligner = () => { minis.forEach(m => { m.style.minHeight = ''; }); const h = Math.max(0, ...minis.map(m => m.offsetHeight)); if (h) minis.forEach(m => { m.style.minHeight = h + 'px'; }); };
-    const deborde = () => { aligner(); return boites.some(debordeBoite); };
-    const enColonnes = b => {
+    const deborde = () => { aligner(); return boites.some(debordeQ); };
+    const enColonnes = b => { // colonne 1 = les premières lignes qui tiennent, colonne 2 = les suivantes
       const t = b.querySelector('table.mc-l'); if (!t) return;
-      const trs = [...t.querySelectorAll('tr')], moitie = Math.ceil(trs.length / 2);
-      const t2 = t.cloneNode(false), tb = t.querySelector('tbody').cloneNode(false); t2.appendChild(tb);
-      trs.slice(moitie).forEach(tr => tb.appendChild(tr)); t.after(t2); b.classList.add('mc-2col');
+      const tb1 = t.querySelector('tbody'), t2 = t.cloneNode(false), tb2 = tb1.cloneNode(false); t2.appendChild(tb2); t.after(t2); b.classList.add('mc-2col');
+      const bas = () => b.getBoundingClientRect().bottom;
+      while (tb1.rows.length > 1 && [...tb1.rows].some(tr => tr.getBoundingClientRect().bottom > bas() + 0.5)) tb2.insertBefore(tb1.lastElementChild, tb2.firstChild);
     };
     const etapes = [
       () => page.classList.add('mc-dense'),
-      () => boites.forEach(b => { if (debordeBoite(b)) enColonnes(b); }),
+      () => boites.forEach(b => { if (debordeQ(b)) enColonnes(b); }),
       () => page.classList.add('mc-ar-court'),
       () => page.classList.add('mc-sans-ar'),
     ];
