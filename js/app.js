@@ -1193,9 +1193,9 @@
       const optsMc = { periode: `À fin ${MOIS[photo.mois - 1]} ${photo.annee}`, perimetre: 'Succursales – ' + per };
       // 01/12/2026 : page 1 = synthèse, pages suivantes = toutes les succursales avec chaque critère en détail
       $('#chg-apercu').innerHTML = [MlmeCockpit.rendre(ls, optsMc), ...MlmeCockpit.rendreDetail(ls, optsMc)].map(h => `<div class="mc-echelle">${h}</div>`).join('');
-      // Listes « qualifiés et plus proches » : on retire les lignes qui ne tiennent pas entièrement (jamais de ligne coupée)
-      $('#chg-apercu').querySelectorAll('.mc-liste').forEach(box => { const bas = box.getBoundingClientRect().bottom; const trs = [...box.querySelectorAll('tr')];
-        for (let i = trs.length - 1; i >= 0 && trs[i].getBoundingClientRect().bottom > bas + 0.5; i--) trs[i].remove(); });
+      // Listes « qualifiés et plus proches » : tous les qualifiés sont listés ; si la page déborde, on resserre, on passe en 2 colonnes,
+      // on condense puis on retire le récap par AR, et en dernier recours on coupe les dernières lignes (jamais de ligne coupée)
+      $('#chg-apercu').querySelectorAll('.mlme-page:not(.mlme-detail)').forEach(pg => MlmeCockpit.ajuster(pg));
       const sc = Math.min(1, ($('#chg-apercu').clientWidth - 4) / 1587); $('#chg-apercu').querySelectorAll('.mc-echelle').forEach(e => { e.style.transform = `scale(${sc})`; e.style.height = (1123 * sc) + 'px'; });
       $('#chg-apercu').onclick = null; $('#chg-apercu').onchange = null; return;
     }
