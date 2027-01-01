@@ -1188,13 +1188,13 @@
    "de": "DIE EXZELLENZ-FILIALE"
   },
   {
-   "base": "Une semaine de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)",
-   "fr": "Une semaine de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)",
-   "he": "שבוע חופשה בתשלום למנהל (בתנאי שכיהן בתפקיד במשך 12 חודשי השנה)",
-   "en": "One week of paid leave for the manager (provided they held the position for all 12 months of the year)",
-   "es": "Una semana de vacaciones pagadas para el encargado (siempre que haya ocupado el puesto los 12 meses del año)",
-   "nl": "Eén week betaald verlof voor de manager (mits 12 maanden van het jaar in functie)",
-   "de": "Eine Woche bezahlter Urlaub für den Manager (sofern alle 12 Monate des Jahres im Amt)"
+   "base": "5 jours de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)",
+   "fr": "5 jours de CP pour le manager (sous réserve d’avoir été en poste les 12 mois de l’année)",
+   "he": "5 ימי חופשה בתשלום למנהל (בתנאי שכיהן בתפקיד במשך 12 חודשי השנה)",
+   "en": "5 days of paid leave for the manager (provided they held the position for all 12 months of the year)",
+   "es": "5 días de vacaciones pagadas para el encargado (siempre que haya ocupado el puesto los 12 meses del año)",
+   "nl": "5 dagen betaald verlof voor de manager (mits 12 maanden van het jaar in functie)",
+   "de": "5 Tage bezahlter Urlaub für den Manager (sofern alle 12 Monate des Jahres im Amt)"
   },
   {
    "base": "3 jours de CP pour toute l’équipe (effectif au 31 décembre, proratisé au temps de présence)",
