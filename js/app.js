@@ -1228,15 +1228,19 @@
   // type : « actions » (Les Actions de l'Année) ou « pole » (Pôle d'excellence, 24/11/2026) — même moteur, fichiers séparés
   const ACT = { conf: null, annee: null, type: 'actions', confType: null };
   const fichierAct = (type, annee) => `config/${type === 'pole' ? 'pole-excellence' : 'actions'}-${annee}.json`;
+  // 01/01/2027 : « Paris plus rentable qu'en 2025 » (point 19) passe de la saisie manuelle à la valeur du cockpit Paris (RE du reporting trimestriel) ;
+  // conversion faite en mémoire à chaque lecture de la configuration (enregistrée seulement si Olivier enregistre la configuration)
+  function migrerPoint19(c) {
+    if (!c || ACT.type !== 'actions') return;
+    (c.actions || []).forEach(a => { if (a.mode !== 'auto' && /Paris plus rentable/i.test(a.libelle || '') && !(a.indicateur && a.indicateur.mesure)) {
+      a.mode = 'auto'; a.indicateur = { mesure: 're', perimetre: 'paris' }; a.objectif = Object.assign({}, a.objectif, { texte: 'RE ≥ -10%', valeur: -10, sens: '>=' }); } });
+  }
   async function confActions(annee) {
-    if (ACT.conf && ACT.annee === annee && ACT.confType === ACT.type) return ACT.conf;
+    if (ACT.conf && ACT.annee === annee && ACT.confType === ACT.type) { migrerPoint19(ACT.conf); return ACT.conf; }
     let c = await Store.lireJSON(fichierAct(ACT.type, annee));
     if (!c && annee === 2026 && ACT.type === 'pole') c = JSON.parse(JSON.stringify(Actions.POLE_MODELE_2026));
     if (!c && annee === 2026 && ACT.type === 'actions') { try { c = await (await fetch('data/actions-modele-2026.json?v=' + (window.APP_VERSION || ''))).json(); c._modele = true; } catch (e) {} }
-    // 01/01/2027 : « Paris plus rentable qu'en 2025 » (point 19) passe de la saisie manuelle à la valeur du cockpit Paris (RE du reporting trimestriel) ;
-    // conversion faite en mémoire à la lecture (enregistrée seulement si Olivier enregistre la configuration)
-    if (c && ACT.type === 'actions') (c.actions || []).forEach(a => { if (a.mode === 'manuel' && /^Paris plus rentable/i.test(a.libelle || '') && !(a.indicateur && a.indicateur.mesure)) {
-      a.mode = 'auto'; a.indicateur = { mesure: 're', perimetre: 'paris' }; a.objectif = Object.assign({}, a.objectif, { texte: 'RE ≥ -10%', valeur: -10, sens: '>=' }); } });
+    migrerPoint19(c);
     ACT.conf = c || (ACT.type === 'pole' ? { titre: `Pôle d’excellence ${annee}`, actions: [] } : { titre: `Les Actions ${annee}`, actions: [] }); ACT.annee = annee; ACT.confType = ACT.type; return ACT.conf;
   }
   async function afficherActions(kForce) {
