@@ -279,7 +279,7 @@
     const objPaysReg = p => p === 'FRANCE' ? ((objS.succFrance || 0) + (objS.franchFrance || 0) || null) : (objS['pays' + p] ? objS['pays' + p] * (taux[(ref.find(r => r.pays === p) || {}).devise || 'Euro'] || 1) : null);  // saisi en devise locale, converti en €
     const pays = paysL.map(p => { const l = ligne(p, act.filter(r => r.pays === p)), o = objPaysReg(p); if (o) { l.obj = o; l.posit = div(l.prev, o); } return l; });
     const total = ligne('TOTAL', act);
-    if (pays.length && pays.every(l => l.obj)) { total.obj = pays.reduce((a, l) => a + l.obj, 0); total.posit = div(total.prev, total.obj); }
+    if (pays.some(l => l.obj) && (objS.succFrance || pays.some(l => l.nom !== 'FRANCE' && objS['pays' + l.nom]))) { total.obj = pays.reduce((a, l) => a + (l.obj || 0), 0); total.posit = div(total.prev, total.obj); }
     const succ = paysL.map(p => ligne(p, act.filter(r => r.pays === p && r.type === 'Succursale'))).filter(l => l.succ);
     const succTot = ligne('SUCCURSALES', act.filter(r => r.type === 'Succursale'));
     // Absentéisme (20/11/2026) : succursales France uniquement → pas de total réseau, qui laisserait croire à un taux toutes succursales
@@ -287,7 +287,7 @@
     const segments = [['Succursales France', r => r.pays === 'FRANCE' && r.type === 'Succursale'], ['Franchises France', r => r.pays === 'FRANCE' && r.type === 'Franchise'], ['International', r => r.pays !== 'FRANCE']]
       .map(([n, f]) => ligne(n, act.filter(f)));
     if (objS.succFrance) { segments[0].obj = objS.succFrance; segments[0].posit = div(segments[0].prev, objS.succFrance); }
-    { const inter = pays.filter(l => l.nom !== 'FRANCE'); if (inter.length && inter.every(l => l.obj)) { segments[2].obj = inter.reduce((a, l) => a + l.obj, 0); segments[2].posit = div(segments[2].prev, segments[2].obj); } }
+    { const inter = pays.filter(l => l.nom !== 'FRANCE'); if (inter.some(l => l.obj) && inter.some(l => objS['pays' + l.nom])) { segments[2].obj = inter.reduce((a, l) => a + (l.obj || 0), 0); segments[2].posit = div(segments[2].prev, segments[2].obj); } }
     // Site internet (cumul depuis janvier, devise locale par site, total en €)
     const st = (photo.groupe && photo.groupe.site) || null;
     const SITES = [['France', 'siteFrance', 'Euro'], ['Israel', 'siteIsrael', 'Shekel'], ['UK', 'siteUK', 'Livre Sterling'], ['Canada', 'siteCanada', 'Dollars Canadien']];
