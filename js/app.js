@@ -672,20 +672,21 @@
   }
   async function pdfSelection() {
     const l = selection(); if (!l.length) return;
-    if (!confirm(`Générer ${l.length} PDF dans le dossier sorties/${S.photo.annee}-${pad(S.photo.mois)}/fiches ?`)) return;
+    if (!confirm(`Générer ${l.length} PDF ? Un fichier ZIP fiches-${S.photo.annee}-${pad(S.photo.mois)}.zip sera téléchargé dans « Téléchargements » (copie aussi gardée dans sorties/${S.photo.annee}-${pad(S.photo.mois)}/fiches).`)) return;
     const k = `${S.photo.annee}-${pad(S.photo.mois)}`; const envois = [['Code', 'Magasin', 'E-mail', 'Fichier']];
-    const zip = Store.ecritureDurable() ? null : new JSZip();
+    // 01/01/2027 : toujours un ZIP téléchargé (les comptes admin n'écrivaient que sur Cloudflare, sans rien télécharger) ; copie conservée dans sorties/ si l'écriture est durable
+    const zip = new JSZip(), durable = Store.ecritureDurable();
     $('#barre-pdf').hidden = false;
     for (let i = 0; i < l.length; i++) {
       const m = l[i]; const b = await pdfMagasin(m); const nom = nomPdf(m);
-      if (zip) zip.file(nom, b); else await Store.ecrire(`sorties/${k}/fiches/${nom}`, b);
+      zip.file(nom, b); if (durable) await Store.ecrire(`sorties/${k}/fiches/${nom}`, b);
       envois.push([m.code, m.magasin, m.email || '', nom]);
       $('#barre-pdf div').style.width = (100 * (i + 1) / l.length) + '%'; $('#pdf-info').textContent = `${i + 1} / ${l.length} – ${m.magasin}`;
     }
     const csv = envois.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
-    if (zip) { zip.file('envois.csv', csv); telecharger(await zip.generateAsync({ type: 'blob' }), `fiches-${k}.zip`); }
-    else await Store.ecrire(`sorties/${k}/envois.csv`, csv);
-    $('#pdf-info').textContent = `${l.length} PDF générés${zip ? ' (ZIP téléchargé)' : ' dans sorties/' + k + '/fiches'} · ${envois.filter(r => r[2]).length - 1} avec e-mail`;
+    zip.file('envois.csv', csv); if (durable) await Store.ecrire(`sorties/${k}/envois.csv`, csv);
+    telecharger(await zip.generateAsync({ type: 'blob' }), `fiches-${k}.zip`);
+    $('#pdf-info').textContent = `${l.length} PDF générés · ZIP « fiches-${k}.zip » téléchargé dans Téléchargements${durable ? ' (copie aussi dans sorties/' + k + '/fiches)' : ''} · ${envois.filter(r => r[2]).length - 1} avec e-mail`;
   }
 
   // ---------- Réglages ----------
