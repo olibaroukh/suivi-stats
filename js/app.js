@@ -964,7 +964,7 @@
     // Écran en 4 blocs : groupe, magasins (devise locale pour les pays), OC Mobile, sites internet (devise locale)
     const GROUPES = [
       ['Groupe', [['groupe', 'Objectif groupe (€)']]],
-      ['Magasins — objectif annuel, succursales + franchises', [['succFrance', 'France · succursales (€)'], ['franchFrance', 'France · franchises (€)'], ['paysESPAGNE', 'Espagne (€)'], ['paysBELGIQUE', 'Belgique (€)'], ['paysLUXEMBOURG', 'Luxembourg (€)'], ['paysSUISSE', 'Suisse (CHF)'], ['paysISRAEL', 'Israël (₪)'], ['paysCANADA', 'Canada ($)'], ['paysROYAUME-UNI', 'Royaume-Uni (£)'], ['paysIRLANDE', 'Irlande (€)']]],
+      ['Magasins — objectif annuel, succursales + franchises', [['succFrance', 'France · succursales, magasins + camions (€)'], ['franchFrance', 'France · franchises, magasins + camions (€)'], ['paysESPAGNE', 'Espagne (€)'], ['paysBELGIQUE', 'Belgique (€)'], ['paysLUXEMBOURG', 'Luxembourg (€)'], ['paysSUISSE', 'Suisse (CHF)'], ['paysISRAEL', 'Israël (₪)'], ['paysCANADA', 'Canada ($)'], ['paysROYAUME-UNI', 'Royaume-Uni (£)'], ['paysIRLANDE', 'Irlande (€)']]],
       ['OC Mobile', [['mobileSucc', 'Succursales (€)'], ['mobileFranchise', 'Franchises (€)']]],
       ['Sites internet', [['siteFrance', 'France (€)'], ['siteIsrael', 'Israël (₪)'], ['siteUK', 'Royaume-Uni (£)'], ['siteCanada', 'Canada ($)']]],
       ['Autre', [['mdc', 'Taux de MdC (ex. 0,66)']]]
