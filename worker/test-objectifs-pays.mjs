@@ -20,3 +20,7 @@ assert.equal(md.total.obj, 1082e6 + (md.pays.find(l => l.nom === 'ISRAEL').obj |
 assert.equal(md.pays.find(l => l.nom === 'ISRAEL').obj, 2e6, 'Israël saisi en shekels, converti en €');
 assert.equal(md.segments[0].obj, 200e6);
 console.log('Cockpit Siège : objectifs par pays : OK');
+md = siege({ succFrance: 200e6 });
+assert.equal(md.pays.find(l => l.nom === 'ISRAEL').obj, null, 'pays sans saisie : « – », pas la somme des magasins');
+assert.equal(md.total.obj, 1080e6);
+console.log('Cockpit Siège : pays sans objectif saisi = « – » : OK');
