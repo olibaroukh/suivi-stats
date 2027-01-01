@@ -104,7 +104,10 @@
     if (!page || !page.querySelectorAll) return;
     const boites = [...page.querySelectorAll('.mc-liste')];
     const debordeBoite = b => { const bas = b.getBoundingClientRect().bottom; return [...b.querySelectorAll('tr')].some(tr => tr.getBoundingClientRect().bottom > bas + 0.5); };
-    const deborde = () => boites.some(debordeBoite);
+    // les deux colonnes ont le même bloc de détail en hauteur : les deux listes « qualifiés » démarrent alors à la même hauteur
+    const minis = [...page.querySelectorAll('.mc-minis')];
+    const aligner = () => { minis.forEach(m => { m.style.minHeight = ''; }); const h = Math.max(0, ...minis.map(m => m.offsetHeight)); if (h) minis.forEach(m => { m.style.minHeight = h + 'px'; }); };
+    const deborde = () => { aligner(); return boites.some(debordeBoite); };
     const enColonnes = b => {
       const t = b.querySelector('table.mc-l'); if (!t) return;
       const trs = [...t.querySelectorAll('tr')], moitie = Math.ceil(trs.length / 2);
@@ -118,6 +121,7 @@
       () => page.classList.add('mc-sans-ar'),
     ];
     for (const e of etapes) { if (!deborde()) break; e(); }
+    aligner();
     boites.forEach(b => { // dernier recours : jamais de ligne coupée
       if (!debordeBoite(b)) return;
       let qCoupes = 0;
