@@ -251,7 +251,7 @@
 
   // Vue Siège : synthèse par pays (CA converti en €), rentabilité succursales, évolutions
   // Objectifs propres à la vue Siège (fixés chaque année dans Réglages ; valeurs 2026 du Numbers par défaut)
-  const SIEGE_DEFAUT = { groupe: 1.1e9, franchFrance: 880000000, siteFrance: 6000000, siteIsrael: 1200000, siteUK: 840000, siteCanada: 500000, mobileSucc: 1200000, mobileFranchise: 450000, mdc: 0.66 };
+  const SIEGE_DEFAUT = { groupe: 1.1e9, franchFrance: 880000000, succFrance: 0, paysESPAGNE: 0, paysBELGIQUE: 0, paysLUXEMBOURG: 0, paysSUISSE: 0, paysISRAEL: 0, paysCANADA: 0, 'paysROYAUME-UNI': 0, paysIRLANDE: 0, siteFrance: 6000000, siteIsrael: 1200000, siteUK: 840000, siteCanada: 500000, mobileSucc: 1200000, mobileFranchise: 450000, mdc: 0.66 };
   function construireSiege(photo, ref, taux, objS) {
     // Tous les magasins ayant du chiffre (actifs ou non) comptent dans les montants ; les compteurs ne retiennent que les actifs
     const m = photo.mois, act = ref.filter(r => photo.magasins[String(r.code)]), estActif = r => r.actif === 'Oui';
@@ -274,14 +274,20 @@
         evolNdv: evol(n.U, p.U), evolNdvA: evol(n.AW, p.AW), ndv: n.U, ndvA: n.AW,
         re: pct(n.CQ), marge: pct(n.CS), loyers: pct(n.CU), pub: pct(n.CW), rentaSal: pct(n.CM), absent: n.XS ? (n.XR || 0) / n.XS : null, note: n.BL ? n.BK : null, avis: n.BL };
     };
-    const pays = paysL.map(p => ligne(p, act.filter(r => r.pays === p)));
+    // 01/01/2027 : objectifs par pays saisis dans Réglages (succursales + franchises ensemble ; France = succursales France + franchises France).
+    // Valeur à 0 ou absente : somme des objectifs des magasins, comme avant.
+    const objPaysReg = p => p === 'FRANCE' ? ((objS.succFrance || 0) + (objS.franchFrance || 0) || null) : (objS['pays' + p] || null);
+    const pays = paysL.map(p => { const l = ligne(p, act.filter(r => r.pays === p)), o = objPaysReg(p); if (o) { l.obj = o; l.posit = div(l.prev, o); } return l; });
     const total = ligne('TOTAL', act);
+    if (pays.length && pays.every(l => l.obj)) { total.obj = pays.reduce((a, l) => a + l.obj, 0); total.posit = div(total.prev, total.obj); }
     const succ = paysL.map(p => ligne(p, act.filter(r => r.pays === p && r.type === 'Succursale'))).filter(l => l.succ);
     const succTot = ligne('SUCCURSALES', act.filter(r => r.type === 'Succursale'));
     // Absentéisme (20/11/2026) : succursales France uniquement → pas de total réseau, qui laisserait croire à un taux toutes succursales
     succTot.absent = null;
     const segments = [['Succursales France', r => r.pays === 'FRANCE' && r.type === 'Succursale'], ['Franchises France', r => r.pays === 'FRANCE' && r.type === 'Franchise'], ['International', r => r.pays !== 'FRANCE']]
       .map(([n, f]) => ligne(n, act.filter(f)));
+    if (objS.succFrance) { segments[0].obj = objS.succFrance; segments[0].posit = div(segments[0].prev, objS.succFrance); }
+    { const inter = pays.filter(l => l.nom !== 'FRANCE'); if (inter.length && inter.every(l => l.obj)) { segments[2].obj = inter.reduce((a, l) => a + l.obj, 0); segments[2].posit = div(segments[2].prev, segments[2].obj); } }
     // Site internet (cumul depuis janvier, devise locale par site, total en €)
     const st = (photo.groupe && photo.groupe.site) || null;
     const SITES = [['France', 'siteFrance', 'Euro'], ['Israel', 'siteIsrael', 'Shekel'], ['UK', 'siteUK', 'Livre Sterling'], ['Canada', 'siteCanada', 'Dollars Canadien']];
