@@ -39,7 +39,15 @@
     const ci = H.indexOf('N'), ca = H.findIndex(v => v.startsWith('CAHT')), sal = H.findIndex(v => v === 'COUTSALAIRESTOTAL') >= 0 ? H.findIndex(v => v === 'COUTSALAIRESTOTAL') : H.findIndex(v => v.startsWith('COUTSALAIRES')), rt = H.indexOf('RENTABILITE');
     const out = {};
     for (const r of R.slice(h + 1)) { const c = code(r[ci]); if (!c) continue; out[c] = { CN: num(r[ca]), CO: num(r[sal]), CM: r[rt] == null ? null : num(r[rt]) * 100 }; }
-    return { out, periode: (R[0] || []).filter(v => typeof v === 'string')[0] };
+    // 01/01/2027 : ligne « TOTAL France » du fichier (avec le site internet) : CA HT et coût salaires cumulés
+    let totalFrance = null;
+    const lt = R.slice(h + 1).find(r => r && r.some(v => /^TOTAL\s+FRANCE\s*$/i.test(String(v == null ? '' : v).trim())));
+    if (lt) {
+      let c1 = num(lt[ca]), c2 = num(lt[sal]);
+      if (c1 == null || c2 == null) { const nums = lt.map(num).filter(v => v != null); c1 = nums[0]; c2 = nums[1]; } // repli : 1er et 2e nombres de la ligne
+      if (c1 && c2 != null) totalFrance = { ca: c1, cout: c2 };
+    }
+    return { out, periode: (R[0] || []).filter(v => typeof v === 'string')[0], totalFrance };
   }
 
   // Taux d'indus (Restes dus) : Données Restes Dus + TCD Avoirs / Gel Primes / CA TTC + taux des onglets Secteurs

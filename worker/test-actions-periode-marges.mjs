@@ -10,3 +10,10 @@ assert.equal(periodeMarges('2025-12 à 2026-02'), 'du 01/12/2025 au 28/02/2026')
 assert.equal(periodeMarges('Période illisible – 10 magasins'), '');
 assert.equal(periodeMarges(undefined), '');
 console.log('Actions : période du fichier de marges : OK');
+// Renta salariale (T12_RENTASAL) : « Cumulé de Janvier à fin Novembre 2026 »
+const { periodeRenta } = createRequire(import.meta.url)('../js/actions.js');
+assert.equal(periodeRenta('Cumulé de Janvier à fin Novembre 2026'), 'du 01/01/2026 au 30/11/2026');
+assert.equal(periodeRenta('Cumulé de Janvier à fin Février 2027 – 120 magasins'), 'du 01/01/2027 au 28/02/2027');
+assert.equal(periodeRenta('Cumulé de Janvier à fin Décembre 2026'), 'du 01/01/2026 au 31/12/2026');
+assert.equal(periodeRenta('période inconnue'), '');
+console.log('Actions : période du fichier de renta salariale : OK');
